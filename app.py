@@ -2093,7 +2093,8 @@ def exams_view():
             return redirect(url_for("exams_view"))
         questions = []
         for index in range(1, 5):
-            text = request.form.get(f"question_{index}", "").strip()
+            exercises = [x.strip() for x in request.form.getlist(f"question_{index}") if x.strip()]
+            text = exercises[0] if exercises else ""
             kind = clean_choice(request.form.get(f"type_{index}"), ("multiple", "checkbox", "dropdown", "short", "paragraph", "true_false", "complete", "matching", "draw", "translate", "classify", "order", "develop", "insert_image", "grid", "extra"), "multiple")
             try:
                 points = max(0, float(request.form.get(f"points_{index}", "10") or 10))
@@ -2122,7 +2123,7 @@ def exams_view():
                         filename = f"exam_{teacher_id}_{uuid.uuid4().hex}{extension}"
                         image.save(os.path.join(UPLOAD_DIR, filename))
                         image_paths.append(filename)
-            questions.append({"number": index, "instruction": instruction, "text": text, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
+            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
         total = round(sum(item["points"] for item in questions), 2)
         with db() as connection:
             connection.execute("INSERT INTO exams(teacher_id,title,description,subject,grade,section,partial,exam_date,academic_year,total_points,questions_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (teacher_id, title, request.form.get("description", "").strip(), request.form.get("subject", "").strip(), request.form.get("grade", "").strip(), request.form.get("section", "").strip(), request.form.get("partial", "").strip(), request.form.get("exam_date", "").strip(), request.form.get("academic_year", "").strip(), total, json.dumps(questions, ensure_ascii=False)))
@@ -2209,7 +2210,8 @@ def exam_pdf(exam_id):
     for q in questions:
         section = roman[q["number"] - 1] if 1 <= q["number"] <= 4 else str(q["number"])
         story.append(Paragraph(escape(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)"), styles["Heading2"]))
-        story.append(Paragraph(escape(q["text"] or "Pregunta sin texto"), styles["Normal"]))
+        for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
+            story.append(Paragraph(escape(f"{exercise_index}. {exercise}" if len(q.get("exercises") or []) > 1 else exercise), styles["Normal"]))
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
             if q["type"] == "true_false":
                 story.append(Paragraph(escape(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso"), styles["Normal"]))
@@ -2279,7 +2281,8 @@ def exam_docx(exam_id):
     for q in questions:
         section = roman[q["number"] - 1] if 1 <= q["number"] <= 4 else str(q["number"])
         document.add_heading(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)", level=2)
-        document.add_paragraph(q["text"] or "Pregunta sin texto")
+        for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
+            document.add_paragraph(f"{exercise_index}. {exercise}" if len(q.get("exercises") or []) > 1 else exercise)
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
             if q["type"] == "true_false":
                 document.add_paragraph(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso")
