@@ -3,7 +3,7 @@
 {% block content %}
 <div class="enrollment-hero">
   <div><p class="eyebrow">GESTIÓN ACADÉMICA</p><h1>Matrícula de estudiantes</h1><p>Administra el ingreso, grupo, materias y estado académico de cada estudiante desde un solo lugar.</p></div>
-  <div class="hero-actions">{% if can_manage %}<a class="button enrollment-primary" href="{{ url_for('groups') }}">+ Nueva matrícula</a>{% endif %}<a class="button secondary" href="{{ url_for('students') }}">Consultar expedientes</a></div>
+  <div class="hero-actions">{% if can_manage %}<a class="button enrollment-primary" href="{{ url_for('students') }}">+ Registrar estudiante</a>{% endif %}<a class="button secondary" href="{{ url_for('students') }}">Consultar expedientes</a></div>
 </div>
 <div class="enrollment-stats">
   <div class="enrollment-stat"><span class="stat-icon blue">♙</span><div><small>Matriculados activos</small><strong>{{ active_count }}</strong></div></div>

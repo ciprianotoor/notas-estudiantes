@@ -98,7 +98,7 @@ document.querySelectorAll('.conduct-subject-card > form').forEach(function(form)
   var details = document.createElement('details');
   details.className = 'partial-card conduct-partial-card';
   var summary = document.createElement('summary');
-  summary.innerHTML = '<span>' + (title ? title.textContent : 'Parcial') + '</span><strong>Evaluar conducta</strong>';
+  summary.innerHTML = '<span>' + (title ? title.textContent : 'Parcial') + '</span><strong>Sin registrar</strong>';
   if (title) title.remove();
   details.appendChild(summary);
   details.appendChild(form);
@@ -114,8 +114,9 @@ document.querySelectorAll('.conduct-subject-card > form').forEach(function(form)
 var attendanceByPartial = [{% for p in range(1,5) %}{{ attendance_percent.get(p, 0) }}{% if not loop.last %},{% endif %}{% endfor %}];
 var conductLabels = {{ conduct_labels|tojson }};
 var savedDimensions = {};
+var conductScores = {};
 var evaluationDates = {};
-{% for p in range(1,5) %}{% set saved = conduct_evaluations.get(p) %}savedDimensions[{{ p }}] = {{ (saved.dimensions if saved and saved.dimensions else {})|tojson }};evaluationDates[{{ p }}] = {{ (saved.evaluation_date if saved and saved.evaluation_date else '')|tojson }};{% endfor %}
+{% for p in range(1,5) %}{% set saved = conduct_evaluations.get(p) %}savedDimensions[{{ p }}] = {{ (saved.dimensions if saved and saved.dimensions else {})|tojson }};conductScores[{{ p }}] = {{ (saved.quantitative if saved and saved.quantitative is not none else none)|tojson }};evaluationDates[{{ p }}] = {{ (saved.evaluation_date if saved and saved.evaluation_date else '')|tojson }};{% endfor %}
 document.querySelectorAll('.conduct-subject-card form').forEach(function(form, index) {
   var field = form.querySelector('input[disabled]');
   var finalField = form.querySelectorAll('input[disabled]')[1];
@@ -149,6 +150,8 @@ document.querySelectorAll('.conduct-subject-card form').forEach(function(form, i
     input.addEventListener('input', calculateConduct);
   });
   calculateConduct();
+  var cardSummary = form.closest('.conduct-partial-card')?.querySelector('summary strong');
+  if (cardSummary && conductScores[index + 1] != null) cardSummary.textContent = Number(conductScores[index + 1]).toFixed(0) + ' / 100';
 });
 </script>{% endif %}
 {% if not is_conduct %}<script>
