@@ -2211,6 +2211,9 @@ def exam_pdf(exam_id):
         story.append(Paragraph(escape(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)"), styles["Heading2"]))
         story.append(Paragraph(escape(q["text"] or "Pregunta sin texto"), styles["Normal"]))
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
+            if q["type"] == "true_false":
+                story.append(Paragraph(escape(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso"), styles["Normal"]))
+                continue
             story.append(Paragraph(escape(f"{sub_index}. {subquestion}"), styles["Normal"]))
             if q["type"] == "complete":
                 story.append(Paragraph("Respuesta: ________________________________________________", styles["Normal"]))
@@ -2229,7 +2232,7 @@ def exam_pdf(exam_id):
             for option in q.get("options", []):
                 marker = "☐" if q["type"] == "checkbox" else "○"
                 story.append(Paragraph(escape(f"{marker} {option}"), styles["Normal"]))
-        elif q["type"] == "true_false":
+        elif q["type"] == "true_false" and not q.get("subquestions"):
             story.append(Paragraph("☐ Verdadero       ☐ Falso", styles["Normal"]))
         elif q["type"] == "paragraph":
             story.append(Paragraph("________________________________________________________________________________", styles["Normal"]))
@@ -2278,6 +2281,9 @@ def exam_docx(exam_id):
         document.add_heading(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)", level=2)
         document.add_paragraph(q["text"] or "Pregunta sin texto")
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
+            if q["type"] == "true_false":
+                document.add_paragraph(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso")
+                continue
             document.add_paragraph(f"{sub_index}. {subquestion}")
             if q["type"] == "complete":
                 document.add_paragraph("Respuesta: ________________________________________________")
@@ -2296,7 +2302,7 @@ def exam_docx(exam_id):
         if q["type"] in ("multiple", "checkbox", "dropdown"):
             for option in q.get("options", []):
                 document.add_paragraph(("☐ " if q["type"] == "checkbox" else "○ ") + option)
-        elif q["type"] == "true_false":
+        elif q["type"] == "true_false" and not q.get("subquestions"):
             document.add_paragraph("☐ Verdadero       ☐ Falso")
         elif q["type"] == "paragraph":
             document.add_paragraph("________________________________________________________________________________\n________________________________________________________________________________")
