@@ -4518,7 +4518,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 tutor_signatures_block,
                 Spacer(1, 12), Paragraph("Parciales incluidos", panel_title),
                 Paragraph(partials_label, panel_style), Spacer(1, 12),
-                Paragraph("Resultado global", panel_title), Paragraph(f"{selected_total:.0f} / {maximum_total:.0f}", panel_style),
+                Paragraph("PROMEDIO GLOBAL", panel_title), Paragraph(average_text, panel_style),
                 Paragraph(f"Promedio: {average_text}", panel_style),
             ])
             academic = panel([Paragraph("EVALUACIÓN ACADÉMICA", panel_title), summary_table])
