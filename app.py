@@ -212,6 +212,15 @@ def init_db():
             ("birth_date", "TEXT DEFAULT ''"),
             ("gender", "TEXT DEFAULT ''"),
             ("academic_situation", "TEXT NOT NULL DEFAULT 'Regular'"),
+            ("guardian_name", "TEXT DEFAULT ''"),
+            ("guardian_relationship", "TEXT DEFAULT ''"),
+            ("guardian_phone", "TEXT DEFAULT ''"),
+            ("guardian_alt_phone", "TEXT DEFAULT ''"),
+            ("emergency_contact_name", "TEXT DEFAULT ''"),
+            ("emergency_contact_relationship", "TEXT DEFAULT ''"),
+            ("emergency_contact_phone", "TEXT DEFAULT ''"),
+            ("address", "TEXT DEFAULT ''"),
+            ("health_notes", "TEXT DEFAULT ''"),
         ):
             if column not in columns:
                 connection.execute(f"ALTER TABLE students ADD COLUMN {column} {definition}")
@@ -1272,7 +1281,7 @@ def onboarding_accounts_required(view):
 
 @app.context_processor
 def common():
-    return {"partial_name": partial_name, "app_settings": settings(), "conduct_labels": conduct_labels(), "applied_exam": applied_exam, "get_teacher_role": get_teacher_role, "teacher_is_admin": teacher_is_admin, "get_workflow_level": setup_level, "current_teacher": current_teacher_info()}
+    return {"partial_name": partial_name, "app_settings": settings(), "conduct_labels": conduct_labels(), "applied_exam": applied_exam, "get_teacher_role": get_teacher_role, "teacher_is_admin": teacher_is_admin, "teacher_is_director": teacher_is_director, "teacher_is_secretary": teacher_is_secretary, "get_workflow_level": setup_level, "current_teacher": current_teacher_info()}
 
 
 @app.get("/login")
@@ -1446,9 +1455,10 @@ def index():
             students = connection.execute("SELECT s.*, g.name AS group_name FROM students s LEFT JOIN groups g ON g.id=s.group_id WHERE s.teacher_id=? OR g.teacher_id=? ORDER BY s.name", (teacher_id, teacher_id)).fetchall()
             count = connection.execute("SELECT COUNT(*) AS n FROM partial_grades").fetchone()["n"]
             group_summary = connection.execute("""
-                SELECT g.id,g.name,COUNT(DISTINCT s.id) AS students,COUNT(DISTINCT c.id) AS classes
+                SELECT g.id,g.name,g.grade,g.section,g.academic_year,
+                       COUNT(DISTINCT s.id) AS students,COUNT(DISTINCT c.id) AS classes
                 FROM groups g LEFT JOIN students s ON s.group_id=g.id LEFT JOIN classes c ON c.group_id=g.id
-                GROUP BY g.id ORDER BY g.name
+                GROUP BY g.id ORDER BY g.grade,g.section,g.name
             """).fetchall()
             teacher_summary = connection.execute("""
                 SELECT t.id,t.name,t.email,r.role,
@@ -1467,12 +1477,13 @@ def index():
                 WHERE g.teacher_id=? OR (s.group_id IS NULL AND s.teacher_id=?) ORDER BY s.name
             """, (teacher_id, teacher_id)).fetchall()
             group_summary = connection.execute("""
-                SELECT g.id,g.name,COUNT(DISTINCT s.id) AS students,COUNT(DISTINCT c.id) AS classes
+                SELECT g.id,g.name,g.grade,g.section,g.academic_year,
+                       COUNT(DISTINCT s.id) AS students,COUNT(DISTINCT c.id) AS classes
                 FROM groups g
                 LEFT JOIN students s ON s.group_id=g.id
                 LEFT JOIN classes c ON c.group_id=g.id
                 WHERE g.teacher_id=?
-                GROUP BY g.id ORDER BY g.name
+                GROUP BY g.id ORDER BY g.grade,g.section,g.name
             """, (teacher_id,)).fetchall()
             count = connection.execute("""
                 SELECT COUNT(DISTINCT pg.id) AS n FROM partial_grades pg
@@ -1498,6 +1509,14 @@ def index():
                 LEFT JOIN classes c ON c.id=sc.class_id
                 WHERE s.teacher_id=? OR c.teacher_id=?
             """, (teacher_id, teacher_id)).fetchone()["n"]
+            group_summary = connection.execute("""
+                SELECT g.id,g.name,g.grade,g.section,g.academic_year,
+                       COUNT(DISTINCT s.id) AS students,COUNT(DISTINCT c.id) AS classes
+                FROM groups g
+                JOIN classes c ON c.group_id=g.id AND c.teacher_id=?
+                LEFT JOIN students s ON s.group_id=g.id AND s.enrollment_status='active'
+                GROUP BY g.id ORDER BY g.grade,g.section,g.name
+            """, (teacher_id,)).fetchall()
     if is_admin:
         with db() as connection:
             admin_snapshot = {
@@ -1650,6 +1669,9 @@ def groups():
             return redirect(url_for("groups"))
         action = request.form.get("action")
         if action in ("add_student", "update_student"):
+            if action == "add_student":
+                flash("La matrícula se realiza desde el módulo Matrícula.", "error")
+                return redirect(url_for("enrollment"))
             group_id = request.form.get("group_id", type=int)
             code = request.form.get("code", "").strip()
             name = request.form.get("student_name", "").strip()
@@ -2043,6 +2065,95 @@ def delete_assignment(teacher_id, subject_id):
     return redirect(url_for("assignments_view"))
 
 
+@app.post("/enrollment/register")
+@teacher_required
+@workflow_required(3)
+def enrollment_register():
+    """Register a student from the standalone enrollment module."""
+    teacher_id = session.get("teacher_id")
+    if not (teacher_is_admin(teacher_id) or teacher_is_director(teacher_id) or is_guide_teacher(teacher_id)):
+        flash("No tienes permiso para registrar matrículas.", "error")
+        return redirect(url_for("enrollment"))
+    code = request.form.get("code", "").strip()
+    name = request.form.get("name", "").strip()
+    section = request.form.get("section", "").strip()
+    birth_date = request.form.get("birth_date", "").strip()
+    gender = request.form.get("gender", "").strip()
+    academic_situation = request.form.get("academic_situation", "Regular").strip() or "Regular"
+    guardian_name = request.form.get("guardian_name", "").strip()
+    guardian_relationship = request.form.get("guardian_relationship", "").strip()
+    guardian_phone = request.form.get("guardian_phone", "").strip()
+    guardian_alt_phone = request.form.get("guardian_alt_phone", "").strip()
+    emergency_contact_name = request.form.get("emergency_contact_name", "").strip()
+    emergency_contact_relationship = request.form.get("emergency_contact_relationship", "").strip()
+    emergency_contact_phone = request.form.get("emergency_contact_phone", "").strip()
+    address = request.form.get("address", "").strip()
+    health_notes = request.form.get("health_notes", "").strip()
+    group_id = request.form.get("group_id", type=int)
+    class_ids = [int(value) for value in request.form.getlist("class_id") if value.isdigit()]
+    if not code or not name or not group_id:
+        flash("Código, nombre y grupo son obligatorios.", "error")
+        return redirect(url_for("enrollment"))
+    if birth_date:
+        try:
+            if datetime.strptime(birth_date, "%Y-%m-%d").date() > datetime.now().date():
+                flash("La fecha de nacimiento no puede ser futura.", "error")
+                return redirect(url_for("enrollment"))
+        except ValueError:
+            flash("La fecha de nacimiento no es válida.", "error")
+            return redirect(url_for("enrollment"))
+    with db() as connection:
+        group = connection.execute("SELECT id,teacher_id FROM groups WHERE id=?", (group_id,)).fetchone()
+        if not group or (is_guide_teacher(teacher_id) and not teacher_is_admin(teacher_id) and group["teacher_id"] != teacher_id):
+            flash("El grupo seleccionado no está disponible para tu cuenta.", "error")
+            return redirect(url_for("enrollment"))
+        valid_classes = {row["id"] for row in connection.execute("SELECT id FROM classes WHERE group_id=?", (group_id,)).fetchall()}
+        class_ids = [class_id for class_id in class_ids if class_id in valid_classes]
+        try:
+            connection.execute("""INSERT INTO students(code,name,section,birth_date,gender,academic_situation,
+                               guardian_name,guardian_relationship,guardian_phone,guardian_alt_phone,
+                               emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,address,health_notes,group_id,teacher_id)
+                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (code, name, section, birth_date, gender, academic_situation,
+                               guardian_name, guardian_relationship, guardian_phone, guardian_alt_phone,
+                               emergency_contact_name, emergency_contact_relationship, emergency_contact_phone,address,health_notes,group_id,teacher_id))
+            student_id = connection.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+            connection.executemany("INSERT OR IGNORE INTO student_classes(student_id,class_id) VALUES(?,?)", [(student_id, class_id) for class_id in class_ids])
+            flash("Matrícula registrada correctamente.", "success")
+        except sqlite3.IntegrityError:
+            flash("No se pudo registrar la matrícula. Verifica que el código no esté repetido.", "error")
+    return redirect(url_for("enrollment"))
+
+
+@app.get("/enrollment/<int:student_id>/print")
+@teacher_required
+def print_enrollment(student_id):
+    teacher_id = session.get("teacher_id")
+    with db() as connection:
+        student = connection.execute("""SELECT s.*,g.name AS group_name,g.academic_year FROM students s
+            LEFT JOIN groups g ON g.id=s.group_id WHERE s.id=?""", (student_id,)).fetchone()
+    if not student or not (teacher_is_admin(teacher_id) or teacher_is_director(teacher_id) or teacher_is_secretary(teacher_id) or teacher_can_access_student(student_id, teacher_id)):
+        flash("No tienes permiso para imprimir esta matrícula.", "error")
+        return redirect(url_for("enrollment"))
+    from datetime import date
+    age = "No registrada"
+    if student["birth_date"]:
+        try:
+            born = date.fromisoformat(student["birth_date"]); today = date.today()
+            age = str(today.year - born.year - ((today.month, today.day) < (born.month, born.day)))
+        except ValueError:
+            pass
+    output = io.BytesIO(); document = SimpleDocTemplate(output, pagesize=letter, rightMargin=42, leftMargin=42, topMargin=38, bottomMargin=38)
+    styles = getSampleStyleSheet(); title = ParagraphStyle("enrollment_print_title", parent=styles["Title"], fontName=PDF_FONT_BOLD, fontSize=16, leading=20, alignment=TA_CENTER, textColor=colors.black); sub = ParagraphStyle("enrollment_print_sub", parent=styles["Normal"], fontName=PDF_FONT, fontSize=9, alignment=TA_CENTER, textColor=colors.black); label = ParagraphStyle("enrollment_print_label", parent=styles["Normal"], fontName=PDF_FONT_BOLD, fontSize=8, textColor=colors.black); value = ParagraphStyle("enrollment_print_value", parent=styles["Normal"], fontName=PDF_FONT, fontSize=9, textColor=colors.black)
+    def cell(name, val): return [Paragraph(escape(name), label), Paragraph(escape(str(val or "No registrado")), value)]
+    story = [Paragraph(escape(settings(teacher_id).get("school_name") or "Centro educativo"), title), Paragraph("FICHA DE MATRÍCULA DEL ESTUDIANTE", title), Spacer(1, 5), Paragraph(escape(f"Año lectivo: {student['academic_year'] or 'No registrado'} · Grupo: {student['group_name'] or 'No registrado'}"), sub), Spacer(1, 14)]
+    sections = [("1. Datos del estudiante", [("Código", student["code"]), ("Nombre completo", student["name"]), ("Fecha de nacimiento", student["birth_date"]), ("Edad", f"{age} años"), ("Género", student["gender"]), ("Situación académica", student["academic_situation"])]), ("2. Información familiar", [("Madre, padre o tutor", student["guardian_name"]), ("Parentesco", student["guardian_relationship"]), ("Teléfono principal", student["guardian_phone"]), ("Teléfono alternativo", student["guardian_alt_phone"]), ("Dirección", student["address"])]), ("3. Contacto de emergencia", [("Nombre", student["emergency_contact_name"]), ("Parentesco", student["emergency_contact_relationship"]), ("Teléfono", student["emergency_contact_phone"]), ("Información de salud", student["health_notes"])])]
+    for heading, rows in sections:
+        story.extend([Spacer(1, 8), Paragraph(heading, ParagraphStyle("enrollment_section_" + heading[:1], parent=styles["Heading3"], fontName=PDF_FONT_BOLD, alignment=TA_CENTER, textColor=colors.black))]); table = Table([cell(name, val) for name, val in rows], colWidths=[1.8*inch, 5.2*inch]); table.setStyle(TableStyle([("GRID",(0,0),(-1,-1),.4,colors.HexColor("#9aa8b6")),("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eef3f7")),("VALIGN",(0,0),(-1,-1),"TOP"),("PADDING",(0,0),(-1,-1),6)])); story.append(table)
+    story.extend([Spacer(1, 25), Paragraph("Observaciones: ________________________________________________________________", value), Spacer(1, 35), Table([["______________________________", "______________________________"],["Firma del padre, madre o tutor", "Firma del responsable de matrícula"]], colWidths=[3.5*inch,3.5*inch], style=TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("FONTSIZE",(0,0),(-1,-1),8)]))])
+    document.build(story); output.seek(0)
+    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"ficha-matricula-{student['code'] or student_id}.pdf")
+
+
 @app.get("/enrollment")
 @teacher_required
 def enrollment():
@@ -2078,6 +2189,12 @@ def enrollment():
             """, (teacher_id,)).fetchall()
             student_scope = "WHERE g.teacher_id=?"
             student_params = (teacher_id,)
+        enrollment_classes = [dict(row) for row in connection.execute("""
+            SELECT c.id,c.name,c.group_id,s.name AS subject_name,g.name AS group_name
+            FROM classes c LEFT JOIN subjects s ON s.id=c.subject_id
+            JOIN groups g ON g.id=c.group_id
+            ORDER BY g.academic_year DESC,g.name,s.name,c.name
+        """).fetchall()]
         recent_students = connection.execute(f"""
             SELECT s.id,s.code,s.name,s.section,s.enrollment_status,g.name AS group_name,
                    s.created_at, COUNT(DISTINCT sc.class_id) AS class_count
@@ -2089,6 +2206,7 @@ def enrollment():
         active_count = connection.execute(f"SELECT COUNT(*) AS n FROM students s LEFT JOIN groups g ON g.id=s.group_id {student_scope} AND s.enrollment_status='active'", student_params).fetchone()["n"]
         withdrawn_count = connection.execute(f"SELECT COUNT(*) AS n FROM students s LEFT JOIN groups g ON g.id=s.group_id {student_scope} AND s.enrollment_status='withdrawn'", student_params).fetchone()["n"]
     return render_template("enrollment.html", groups=group_rows, recent_students=recent_students,
+                           enrollment_classes=enrollment_classes,
                            active_count=active_count, withdrawn_count=withdrawn_count,
                            is_admin=is_admin, is_director=is_director, is_secretary=is_secretary,
                            is_guide=is_guide, can_manage=is_admin or is_director or is_guide)
@@ -3943,6 +4061,9 @@ def promotion_report_pdf():
     """Create a configurable promotion/excellence report from the grade sheet."""
     teacher_id = session.get("teacher_id")
     group_id = request.form.get("group_id", type=int)
+    report_partial = request.form.get("report_partial", "").strip()
+    if report_partial not in {"1", "2", "3", "4"}:
+        report_partial = ""
     try:
         excellence_threshold = float(request.form.get("excellence_threshold", 95))
         pass_threshold = float(request.form.get("pass_threshold", 60))
@@ -3957,6 +4078,13 @@ def promotion_report_pdf():
     if not classes or not students:
         flash("No hay clases y estudiantes disponibles para generar el informe.", "error")
         return redirect(url_for("grade_sheet", group_id=group_id) if group_id else url_for("grade_sheet"))
+    if report_partial:
+        selected_partial = int(report_partial)
+        for item in students:
+            item["grades"] = {
+                class_id: ({selected_partial: scores[selected_partial]} if selected_partial in scores else {})
+                for class_id, scores in item["grades"].items()
+            }
     excluded = {value.strip().casefold() for value in request.form.getlist("exclude_subject")}
     def is_formative(name):
         normalized = " ".join((name or "").casefold().replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u").split())
@@ -3981,7 +4109,13 @@ def promotion_report_pdf():
             status = "Con derecho a evaluación extraordinaria"
         else:
             status = "Sin derecho a evaluación extraordinaria / no promovido"
-        rows.append((item["student"], general_average, failed, status))
+        details = []
+        for cls in classes:
+            scores = item["grades"].get(cls["id"], {})
+            values = [float(scores[p]) for p in range(1, 5) if scores.get(p) is not None]
+            if values and not is_formative(cls["subject_name"]):
+                details.append((cls["subject_name"], [scores.get(p) for p in range(1, 5)], round(sum(values) / len(values), 2)))
+        rows.append((item["student"], general_average, failed, status, details))
     order = {"Excelencia académica": 0, "Aprobado": 1, "Con derecho a evaluación extraordinaria": 2, "Sin derecho a evaluación extraordinaria / no promovido": 3}
     rows.sort(key=lambda row: (order[row[3]], row[0]["name"].casefold()))
     status_counts = {label: sum(1 for row in rows if row[3] == label) for label in order}
@@ -4005,9 +4139,10 @@ def promotion_report_pdf():
     output = io.BytesIO()
     document = SimpleDocTemplate(output, pagesize=landscape(legal), rightMargin=24, leftMargin=24, topMargin=24, bottomMargin=24)
     styles = getSampleStyleSheet(); small = ParagraphStyle("promotion_small", parent=styles["Normal"], fontSize=7, leading=8)
-    title = ParagraphStyle("promotion_title", parent=styles["Title"], alignment=TA_CENTER, fontName=PDF_FONT_BOLD, fontSize=15)
+    title = ParagraphStyle("promotion_title", parent=styles["Title"], alignment=TA_CENTER, fontName=PDF_FONT_BOLD, fontSize=15, leading=18, textColor=colors.black, spaceAfter=3)
     group_label = " ".join(str(value) for value in ((group["grade"] if group else ""), (group["name"] if group else ""), (group["section"] if group else "")) if value)
-    story = [Paragraph(escape(current.get("school_name") or "Centro educativo"), title), Paragraph("ESTADÍSTICA INSTITUCIONAL DE RESULTADOS", title), Spacer(1, 6), Paragraph(escape(f"Docente: {teacher['name'] if teacher else ''} · Grupo: {group_label or 'Todos mis grupos'} · Año: {group['academic_year'] if group else ''}"), small), Paragraph(escape(f"Criterios: excelencia > {excellence_threshold:g}; aprobación ≥ {pass_threshold:g}; máximo de extraordinarias: {extraordinary_limit}. Conducta y materias formativas se excluyen del conteo de aplazamiento según la configuración seleccionada."), small), Spacer(1, 8)]
+    report_title = f"ESTADÍSTICA DEL PARCIAL {report_partial}" if report_partial else "ESTADÍSTICA ANUAL DE RESULTADOS"
+    story = [Paragraph(escape(current.get("school_name") or "Centro educativo"), title), Paragraph(report_title, title), Spacer(1, 6), Paragraph(escape(f"Docente: {teacher['name'] if teacher else ''} · Grupo: {group_label or 'Todos mis grupos'} · Año: {group['academic_year'] if group else ''}"), small), Paragraph(escape(f"Criterios: excelencia institucional > {excellence_threshold:g}; aprobación ≥ {pass_threshold:g}; máximo de extraordinarias: {extraordinary_limit}. Conducta y materias formativas se excluyen del conteo de aplazamiento."), small), Spacer(1, 8)]
     summary_data = [["Indicador", "Estudiantes", "% del grupo evaluado"]]
     total_students = len(rows)
     for label, count in status_counts.items():
@@ -4017,7 +4152,7 @@ def promotion_report_pdf():
     summary_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#1769a8"), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("GRID", (0, 0), (-1, -1), .4, colors.grey), ("ALIGN", (1, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
     story.extend([summary_table, Spacer(1, 8), Paragraph("Resultados por asignatura", styles["Heading3"])])
     data = [["No.", "Estudiante", "Promedio general", "Materias no aprobadas", "Resultado"]]
-    for index, (student, average, failed, status) in enumerate(rows, 1):
+    for index, (student, average, failed, status, details) in enumerate(rows, 1):
         failed_text = "; ".join(f"{name}: {score:.0f}" for name, score in failed) or "Ninguna"
         data.append([str(index), student["name"], f"{average:.0f}", failed_text, status])
     table = Table(data, colWidths=[.4*inch, 2.2*inch, 1.1*inch, 3.4*inch, 3.1*inch], repeatRows=1)
@@ -4027,8 +4162,53 @@ def promotion_report_pdf():
     subject_table = Table(subject_data, colWidths=[3.7*inch, 1*inch, 1*inch, 1.1*inch], repeatRows=1)
     subject_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#d9eaf7"), ("GRID", (0, 0), (-1, -1), .4, colors.grey), ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
     story.extend([Spacer(1, 10), Paragraph("Resumen por asignatura", styles["Heading3"]), subject_table])
+
+    excellence = [row for row in rows if row[3] == "Excelencia académica"]
+    if excellence:
+        story.extend([Spacer(1, 12), Paragraph("Excelencias académicas institucionales", styles["Heading3"])])
+        excellence_data = [["No.", "Nombre completo", "Código", "Promedio", "% del grupo"]]
+        excellence_percentage = (len(excellence) * 100 / total_students) if total_students else 0
+        for index, row in enumerate(excellence, 1):
+            excellence_data.append([str(index), row[0]["name"], row[0]["code"] or "—", f"{row[1]:.2f}", f"{excellence_percentage:.2f}%"])
+        excellence_table = Table(excellence_data, colWidths=[.4*inch, 3.1*inch, 1.2*inch, 1*inch, 1.1*inch], repeatRows=1)
+        excellence_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#1769a8"), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("GRID", (0, 0), (-1, -1), .4, colors.grey), ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
+        story.append(excellence_table)
+    else:
+        story.extend([Spacer(1, 12), Paragraph("Excelencias académicas institucionales: no se registran estudiantes que cumplan el umbral configurado.", small)])
+
+    detailed = [row for row in rows if row[2]]
+    story.extend([Spacer(1, 12), Paragraph("Estudiantes con asignaturas no aprobadas", styles["Heading3"])])
+    detail_data = [["No.", "Nombre completo", "Código", "Asignatura", "P1", "P2", "P3", "P4", "Nota final", "Situación"]]
+    detail_index = 0
+    for row in detailed:
+        for subject_name, partial_scores, final_score in row[4]:
+            if final_score < pass_threshold:
+                detail_index += 1
+                detail_data.append([str(detail_index), row[0]["name"], row[0]["code"] or "—", subject_name, *[f"{float(value):.0f}" if value is not None else "—" for value in partial_scores], f"{final_score:.2f}", row[3]])
+    if len(detail_data) == 1:
+        detail_data.append(["—", "No hay estudiantes con asignaturas no aprobadas.", "", "", "", "", "", "", "", ""])
+    detail_table = Table(detail_data, colWidths=[.3*inch, 1.65*inch, .75*inch, 1.35*inch, .4*inch, .4*inch, .4*inch, .4*inch, .7*inch, 1.9*inch], repeatRows=1)
+    detail_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#1769a8"), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("GRID", (0, 0), (-1, -1), .35, colors.grey), ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 7), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    story.append(detail_table)
+
+    with db() as connection:
+        withdrawn = connection.execute("SELECT name,code,withdrawal_date,withdrawal_note FROM students WHERE group_id=? AND enrollment_status='withdrawn' ORDER BY name", (group_id,)).fetchall() if group_id else []
+    story.extend([Spacer(1, 12), Paragraph("Estudiantes retirados", styles["Heading3"])])
+    withdrawn_data = [["No.", "Nombre completo", "Código", "Fecha de retiro", "Motivo"]]
+    withdrawn_data.extend([[str(index), row["name"], row["code"] or "—", row["withdrawal_date"] or "—", row["withdrawal_note"] or "—"] for index, row in enumerate(withdrawn, 1)])
+    if len(withdrawn_data) == 1:
+        withdrawn_data.append(["—", "No se registran estudiantes retirados.", "", "", ""])
+    withdrawn_table = Table(withdrawn_data, colWidths=[.4*inch, 2.8*inch, 1.2*inch, 1.3*inch, 3.5*inch], repeatRows=1)
+    withdrawn_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#d9eaf7"), ("GRID", (0, 0), (-1, -1), .35, colors.grey), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
+    story.append(withdrawn_table)
+    story.extend([Spacer(1, 20), Paragraph("Observaciones: ________________________________________________________________________________________________", small), Spacer(1, 28)])
+    signature_data = [["________________________________", "________________________________"], ["Firma del docente", "Sello y firma de Dirección"]]
+    signature_table = Table(signature_data, colWidths=[3.8*inch, 3.8*inch], hAlign="CENTER")
+    signature_table.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, 0), 4)]))
+    story.append(signature_table)
     document.build(story); output.seek(0)
-    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name="informe-promocion-academica.pdf")
+    filename = f"estadistica-parcial-{report_partial}.pdf" if report_partial else "estadistica-anual-resultados.pdf"
+    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=filename)
 
 
 @app.route("/certificates", methods=["GET", "POST"])
