@@ -4,6 +4,8 @@ import json
 import os
 import shutil
 import sqlite3
+import uuid
+import random
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import Flask, flash, make_response, redirect, render_template, request, send_file, session, url_for
@@ -12,7 +14,7 @@ from reportlab.lib.pagesizes import A4, landscape, letter, legal
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
-from reportlab.lib.units import inch
+from reportlab.lib.units import cm, inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image as PDFImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
@@ -415,7 +417,23 @@ def init_db():
             FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE,
             FOREIGN KEY(subject_id) REFERENCES subjects(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS exams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            teacher_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            subject TEXT DEFAULT '',
+            grade TEXT DEFAULT '',
+            total_points REAL NOT NULL DEFAULT 40,
+            questions_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
+        );
         """)
+        exam_columns = {row["name"] for row in connection.execute("PRAGMA table_info(exams)")}
+        for column, definition in (("section", "TEXT DEFAULT ''"), ("partial", "TEXT DEFAULT ''"), ("exam_date", "TEXT DEFAULT ''"), ("academic_year", "TEXT DEFAULT ''")):
+            if column not in exam_columns:
+                connection.execute(f"ALTER TABLE exams ADD COLUMN {column} {definition}")
         class_columns = {row["name"] for row in connection.execute("PRAGMA table_info(classes)")}
         if "section" not in class_columns:
             connection.execute("ALTER TABLE classes ADD COLUMN section TEXT DEFAULT ''")
@@ -673,7 +691,6 @@ def settings(teacher_id=None):
                 if admin_row:
                     values["school_name"] = admin_row["school_name"]
                     values["logo_filename"] = admin_row["logo_filename"]
-                    values["theme"] = admin_row["theme"]
                 return values
         fallback = admin_row or connection.execute("SELECT * FROM teacher_settings ORDER BY id LIMIT 1").fetchone()
         if teacher_id and fallback:
@@ -2065,6 +2082,235 @@ def delete_assignment(teacher_id, subject_id):
     return redirect(url_for("assignments_view"))
 
 
+@app.route("/exams", methods=["GET", "POST"])
+@teacher_required
+def exams_view():
+    teacher_id = session.get("teacher_id")
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        if not title:
+            flash("Escribe un título para el examen.", "error")
+            return redirect(url_for("exams_view"))
+        questions = []
+        for index in range(1, 5):
+            text = request.form.get(f"question_{index}", "").strip()
+            kind = clean_choice(request.form.get(f"type_{index}"), ("multiple", "checkbox", "dropdown", "short", "paragraph", "true_false", "complete", "matching", "draw", "translate", "classify", "order", "develop", "insert_image", "grid", "extra"), "multiple")
+            try:
+                points = max(0, float(request.form.get(f"points_{index}", "10") or 10))
+            except ValueError:
+                points = 10
+            options = [x.strip() for x in request.form.get(f"options_{index}", "").splitlines() if x.strip()]
+            instruction = request.form.get(f"instruction_{index}", "").strip()
+            subquestions = [x.strip() for x in request.form.get(f"subquestions_{index}", "").splitlines() if x.strip()]
+            structured = [x.strip() for x in request.form.get(f"structured_{index}", "").splitlines() if x.strip()]
+            if kind == "order" and structured:
+                random.shuffle(structured)
+            if structured:
+                subquestions.extend(structured)
+            grid_rows = max(0, min(30, int(request.form.get(f"grid_rows_{index}", "0") or 0)))
+            grid_cols = max(0, min(20, int(request.form.get(f"grid_cols_{index}", "0") or 0)))
+            grid_instruction = request.form.get(f"grid_instruction_{index}", "").strip()
+            requires_justification = bool(request.form.get(f"requires_justification_{index}"))
+            categories = [x.strip() for x in request.form.get(f"categories_{index}", "").splitlines() if x.strip()]
+            if not request.form.get(f"grid_enabled_{index}"):
+                grid_rows = grid_cols = 0
+            image_paths = []
+            for image in request.files.getlist(f"images_{index}"):
+                if image and image.filename:
+                    extension = os.path.splitext(secure_filename(image.filename))[1].lower()
+                    if extension in {".png", ".jpg", ".jpeg"}:
+                        filename = f"exam_{teacher_id}_{uuid.uuid4().hex}{extension}"
+                        image.save(os.path.join(UPLOAD_DIR, filename))
+                        image_paths.append(filename)
+            questions.append({"number": index, "instruction": instruction, "text": text, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
+        total = round(sum(item["points"] for item in questions), 2)
+        with db() as connection:
+            connection.execute("INSERT INTO exams(teacher_id,title,description,subject,grade,section,partial,exam_date,academic_year,total_points,questions_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (teacher_id, title, request.form.get("description", "").strip(), request.form.get("subject", "").strip(), request.form.get("grade", "").strip(), request.form.get("section", "").strip(), request.form.get("partial", "").strip(), request.form.get("exam_date", "").strip(), request.form.get("academic_year", "").strip(), total, json.dumps(questions, ensure_ascii=False)))
+        flash(f"Examen guardado con {total:g} puntos.", "success")
+        return redirect(url_for("exams_view"))
+    with db() as connection:
+        exams = connection.execute("SELECT * FROM exams WHERE teacher_id=? ORDER BY created_at DESC, id DESC", (teacher_id,)).fetchall()
+        subject_rows = connection.execute("""
+            SELECT DISTINCT s.name
+            FROM subjects s
+            LEFT JOIN assignments a ON a.subject_id=s.id AND a.teacher_id=?
+            LEFT JOIN classes c ON c.subject_id=s.id AND c.teacher_id=?
+            WHERE a.teacher_id IS NOT NULL OR c.teacher_id IS NOT NULL OR s.created_by=?
+            ORDER BY s.name
+        """, (teacher_id, teacher_id, teacher_id)).fetchall()
+        if not subject_rows:
+            subject_rows = connection.execute("SELECT name FROM subject_catalog WHERE active=1 ORDER BY name").fetchall()
+        teacher_profile = connection.execute("SELECT grade,section,academic_year,teaching_level FROM teachers WHERE id=?", (teacher_id,)).fetchone()
+    return render_template("exams.html", exams=exams, teacher_subjects=[row["name"] for row in subject_rows], teacher_profile=dict(teacher_profile or {}))
+
+
+@app.get("/exams/<int:exam_id>")
+@teacher_required
+def exam_detail(exam_id):
+    with db() as connection:
+        exam = connection.execute("SELECT * FROM exams WHERE id=? AND teacher_id=?", (exam_id, session.get("teacher_id"))).fetchone()
+        teacher_profile = connection.execute("SELECT teaching_level,academic_year FROM teachers WHERE id=?", (session.get("teacher_id"),)).fetchone()
+    if not exam:
+        flash("No se encontró el examen.", "error")
+        return redirect(url_for("exams_view"))
+    return render_template("exam_preview.html", exam=exam, questions=json.loads(exam["questions_json"] or "[]"), teacher_profile=dict(teacher_profile or {}))
+
+
+@app.get("/exam-image/<filename>")
+@teacher_required
+def exam_image(filename):
+    safe_name = os.path.basename(filename)
+    path = os.path.join(UPLOAD_DIR, safe_name)
+    if not safe_name.startswith("exam_") or not os.path.isfile(path):
+        return "", 404
+    return send_file(path)
+
+
+def _get_exam_for_export(exam_id):
+    with db() as connection:
+        exam = connection.execute("SELECT * FROM exams WHERE id=? AND teacher_id=?", (exam_id, session.get("teacher_id"))).fetchone()
+    if not exam:
+        flash("No se encontró el examen.", "error")
+        return None, None
+    return exam, json.loads(exam["questions_json"] or "[]")
+
+
+@app.get("/exams/<int:exam_id>.pdf")
+@teacher_required
+def exam_pdf(exam_id):
+    exam, questions = _get_exam_for_export(exam_id)
+    if not exam:
+        return redirect(url_for("exams_view"))
+    buffer = io.BytesIO()
+    styles = getSampleStyleSheet()
+    styles["Title"].fontName = "Courier-Bold"
+    styles["Title"].fontSize = 14
+    styles["Title"].leading = 17
+    styles["Normal"].fontName = "Courier"
+    styles["Normal"].fontSize = 10
+    styles["Normal"].leading = 13
+    styles["Heading2"].fontName = "Courier-Bold"
+    styles["Heading2"].fontSize = 11
+    styles["Heading2"].leading = 14
+    doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=50, leftMargin=50, topMargin=45, bottomMargin=45)
+    teacher = current_teacher_info() or {}
+    school_name = (settings() or {}).get("school_name") or "Nombre del colegio"
+    partial = exam["partial"] or ""
+    exam_title = f"EXAMEN {partial} PARCIAL DE {exam['subject'] or '________________'} {exam['academic_year'] or ''}".strip()
+    school_style = ParagraphStyle("exam_school", parent=styles["Normal"], alignment=TA_CENTER, fontName="Courier-Bold", fontSize=12, leading=15)
+    exam_title_style = ParagraphStyle("exam_title", parent=styles["Title"], alignment=TA_CENTER, fontName="Courier-Bold", fontSize=13, leading=16)
+    student_header = f"Nombres y apellidos: ______________________________________________    Grado: {exam['grade'] or '________'}    Fecha: ____/____/________"
+    score_header = f"Puntaje: ____ / {exam['total_points']:g} pts    Acumulado: ______    Examen: ______    Nota parcial: ______ / 100 pts"
+    story = [Paragraph(escape(school_name.upper()), school_style), Paragraph(escape(exam_title), exam_title_style), Spacer(1, 10), Paragraph(escape(student_header), styles["Normal"]), Paragraph(escape(score_header), styles["Normal"]), Spacer(1, 14)]
+    labels = {"multiple":"Opción múltiple", "checkbox":"Selección múltiple", "dropdown":"Lista desplegable", "short":"Respuesta corta", "paragraph":"Párrafo", "true_false":"Verdadero o falso", "complete":"Completa", "matching":"Une con líneas", "draw":"Dibuja", "translate":"Traduce", "classify":"Clasifica", "order":"Ordena", "develop":"Desarrolla"}
+    if exam["description"]:
+        story.insert(5, Paragraph(escape("Instrucciones generales: " + exam["description"]), styles["Normal"]))
+    roman = ("I", "II", "III", "IV")
+    for q in questions:
+        section = roman[q["number"] - 1] if 1 <= q["number"] <= 4 else str(q["number"])
+        story.append(Paragraph(escape(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)"), styles["Heading2"]))
+        story.append(Paragraph(escape(q["text"] or "Pregunta sin texto"), styles["Normal"]))
+        for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
+            story.append(Paragraph(escape(f"{sub_index}. {subquestion}"), styles["Normal"]))
+            if q["type"] == "complete":
+                story.append(Paragraph("Respuesta: ________________________________________________", styles["Normal"]))
+        for image_path in q.get("image_paths", []):
+            full_path = os.path.join(UPLOAD_DIR, os.path.basename(image_path))
+            if os.path.isfile(full_path):
+                story.append(PDFImage(full_path, width=4.8 * inch, height=3.2 * inch, kind="proportional"))
+        if q.get("grid_rows", 0) and q.get("grid_cols", 0):
+            if q.get("grid_instruction"):
+                story.append(Paragraph(escape(q["grid_instruction"]), styles["Normal"]))
+            grid = [[" " for _ in range(q["grid_cols"])] for _ in range(q["grid_rows"])]
+            table = Table(grid, colWidths=[1 * cm] * q["grid_cols"], rowHeights=[1 * cm] * q["grid_rows"])
+            table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.6, colors.grey)]))
+            story.append(table)
+        if q["type"] in ("multiple", "checkbox", "dropdown"):
+            for option in q.get("options", []):
+                marker = "☐" if q["type"] == "checkbox" else "○"
+                story.append(Paragraph(escape(f"{marker} {option}"), styles["Normal"]))
+        elif q["type"] == "true_false":
+            story.append(Paragraph("☐ Verdadero       ☐ Falso", styles["Normal"]))
+        elif q["type"] == "paragraph":
+            story.append(Paragraph("________________________________________________________________________________", styles["Normal"]))
+        if q.get("requires_justification"):
+            story.append(Paragraph("Justificación o procedimiento:", styles["Normal"]))
+            story.append(Paragraph("________________________________________________________________________________", styles["Normal"]))
+            story.append(Paragraph("________________________________________________________________________________", styles["Normal"]))
+        else:
+            story.append(Paragraph(escape(f"Tipo de respuesta: {labels.get(q['type'], 'Respuesta')}  ________________________________________________"), styles["Normal"]))
+        story.append(Spacer(1, 12))
+    doc.build(story)
+    buffer.seek(0)
+    return send_file(buffer, as_attachment=True, download_name=f"examen-{exam_id}.pdf", mimetype="application/pdf")
+
+
+@app.get("/exams/<int:exam_id>.docx")
+@teacher_required
+def exam_docx(exam_id):
+    exam, questions = _get_exam_for_export(exam_id)
+    if not exam:
+        return redirect(url_for("exams_view"))
+    from docx import Document
+    from docx.shared import Cm, Inches, Pt
+    from docx.oxml.ns import qn
+    document = Document()
+    document.styles["Normal"].font.name = "Courier New"
+    document.styles["Normal"]._element.rPr.rFonts.set(qn("w:eastAsia"), "Courier New")
+    document.styles["Normal"].font.size = Pt(10)
+    for style_name in ("Title", "Heading 1", "Heading 2"):
+        style = document.styles[style_name]
+        style.font.name = "Courier New"
+        style._element.rPr.rFonts.set(qn("w:eastAsia"), "Courier New")
+    school_name = (settings() or {}).get("school_name") or "NOMBRE DEL COLEGIO"
+    exam_title = f"EXAMEN {exam['partial'] or ''} PARCIAL DE {exam['subject'] or '________________'} {exam['academic_year'] or ''}".strip()
+    school_paragraph = document.add_paragraph(); school_paragraph.alignment = 1; school_paragraph.add_run(school_name.upper()).bold = True
+    title_paragraph = document.add_paragraph(); title_paragraph.alignment = 1; title_paragraph.add_run(exam_title).bold = True
+    if exam["description"]:
+        document.add_paragraph("Instrucciones generales: " + exam["description"])
+    teacher = current_teacher_info() or {}
+    document.add_paragraph(f"Nombres y apellidos: ______________________________________________    Grado: {exam['grade'] or '________'}    Fecha: ____/____/________")
+    document.add_paragraph(f"Puntaje: ____ / {exam['total_points']:g} pts    Acumulado: ______    Examen: ______    Nota parcial: ______ / 100 pts")
+    document.add_paragraph(f"Materia: {exam['subject'] or '________________'}    Sección: {exam['section'] or '________'}    Año lectivo: {exam['academic_year'] or '________'}    Parcial: {exam['partial'] or '________'}    Docente: {teacher.get('name', '________________')}    Valor: {exam['total_points']:g} puntos")
+    roman = ("I", "II", "III", "IV")
+    for q in questions:
+        section = roman[q["number"] - 1] if 1 <= q["number"] <= 4 else str(q["number"])
+        document.add_heading(f"{section}. {q.get('instruction') or 'Responde el siguiente apartado'} ({q['points']:g} pts)", level=2)
+        document.add_paragraph(q["text"] or "Pregunta sin texto")
+        for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
+            document.add_paragraph(f"{sub_index}. {subquestion}")
+            if q["type"] == "complete":
+                document.add_paragraph("Respuesta: ________________________________________________")
+        for image_path in q.get("image_paths", []):
+            full_path = os.path.join(UPLOAD_DIR, os.path.basename(image_path))
+            if os.path.isfile(full_path):
+                document.add_picture(full_path, width=Inches(5.5))
+        if q.get("grid_rows", 0) and q.get("grid_cols", 0):
+            if q.get("grid_instruction"):
+                document.add_paragraph(q["grid_instruction"])
+            table = document.add_table(rows=q["grid_rows"], cols=q["grid_cols"])
+            table.style = "Table Grid"
+            for row in table.rows:
+                for cell in row.cells:
+                    cell.width = Cm(1)
+        if q["type"] in ("multiple", "checkbox", "dropdown"):
+            for option in q.get("options", []):
+                document.add_paragraph(("☐ " if q["type"] == "checkbox" else "○ ") + option)
+        elif q["type"] == "true_false":
+            document.add_paragraph("☐ Verdadero       ☐ Falso")
+        elif q["type"] == "paragraph":
+            document.add_paragraph("________________________________________________________________________________\n________________________________________________________________________________")
+        else:
+            document.add_paragraph("Respuesta: ________________________________________________________________")
+        if q.get("requires_justification"):
+            document.add_paragraph("Justificación o procedimiento:")
+            document.add_paragraph("________________________________________________________________________________")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    buffer.seek(0)
+    return send_file(buffer, as_attachment=True, download_name=f"examen-{exam_id}.docx", mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
 @app.post("/enrollment/register")
 @teacher_required
 @workflow_required(3)
@@ -2810,7 +3056,11 @@ def theme_toggle():
     if theme not in ("light", "dark"):
         theme = "light"
     with db() as connection:
-        connection.execute("UPDATE teacher_settings SET theme=? WHERE teacher_id=?", (theme, session.get("teacher_id")))
+        teacher_id = session.get("teacher_id")
+        updated = connection.execute("UPDATE teacher_settings SET theme=? WHERE teacher_id=?", (theme, teacher_id)).rowcount
+        if not updated:
+            teacher = connection.execute("SELECT name FROM teachers WHERE id=?", (teacher_id,)).fetchone()
+            connection.execute("INSERT INTO teacher_settings(teacher_id,teacher_name,group_name,evaluation_criteria,school_name,logo_filename,theme) VALUES(?,?,?,?,?,?,?)", (teacher_id, teacher["name"] if teacher else "Docente", "Grupo", "", "Colegio", "", theme))
     return redirect(request.referrer or url_for("index"))
 
 
