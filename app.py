@@ -3884,7 +3884,7 @@ def grade_sheet_pdf():
         guide_info = connection.execute("SELECT t.name FROM groups g LEFT JOIN teachers t ON t.id=g.teacher_id WHERE g.id=?", (group_id,)).fetchone() if group_id else None
     output = io.BytesIO(); page = landscape(legal)
     document = SimpleDocTemplate(output, pagesize=page, rightMargin=18, leftMargin=18, topMargin=18, bottomMargin=68)
-    styles = getSampleStyleSheet(); small = ParagraphStyle("sheet_small", parent=styles["Normal"], fontSize=6, leading=7, alignment=TA_CENTER); name_style = ParagraphStyle("sheet_name", parent=small, alignment=0)
+    styles = getSampleStyleSheet(); small = ParagraphStyle("sheet_small", parent=styles["Normal"], fontSize=6, leading=7, alignment=TA_CENTER); sheet_title = ParagraphStyle("sheet_title", parent=styles["Heading2"], alignment=TA_CENTER, fontName=PDF_FONT_BOLD, fontSize=14, leading=16); name_style = ParagraphStyle("sheet_name", parent=small, alignment=0)
     # A Legal landscape page fits four class blocks comfortably. More classes
     # continue on additional Legal pages instead of being squeezed or clipped.
     class_chunks = [classes[index:index + 4] for index in range(0, len(classes), 4)]
@@ -3896,7 +3896,7 @@ def grade_sheet_pdf():
         teacher_name = (guide_info["name"] if guide_info and guide_info["name"] else None) or (teacher_info["name"] if teacher_info else current.get("teacher_name") or "")
         academic_year = (group_info["academic_year"] if group_info else None) or (teacher_info["academic_year"] if teacher_info else None) or current.get("academic_year") or ""
         group_label = " ".join(str(value) for value in ((group_info["grade"] if group_info else ""), (group_info["name"] if group_info else ""), (group_info["section"] if group_info else "")) if value)
-        story.extend([Paragraph(escape(school_name), styles["Title"]), Paragraph("SÁBANA DE NOTAS", styles["Heading2"]), Paragraph(escape(f"Docente: {teacher_name} · Año lectivo: {academic_year} · Grupo: {group_label or 'Todos mis grupos'}"), small), Paragraph(escape(f"Código del colegio: {current.get('school_code') or 'No registrado'}"), small), Paragraph(f"Clases {chunk_index + 1} de {len(class_chunks)}", small), Spacer(1, 8)])
+        story.extend([Paragraph(escape(school_name).upper(), sheet_title), Paragraph("SÁBANA DE NOTAS", sheet_title), Paragraph(escape(f"DOCENTE: {teacher_name} · AÑO LECTIVO: {academic_year} · GRUPO: {group_label or 'TODOS MIS GRUPOS'}").upper(), small), Paragraph(escape(f"CÓDIGO DEL COLEGIO: {current.get('school_code') or 'NO REGISTRADO'}").upper(), small), Paragraph(f"CLASES {chunk_index + 1} DE {len(class_chunks)}", small), Spacer(1, 8)])
         fixed_columns = 3 if include_code else 2
         header_top = [Paragraph("No.", small), Paragraph("Estudiante", small)] + ([Paragraph("Código", small)] if include_code else [])
         header_bottom = [Paragraph("", small), Paragraph("", small)] + ([Paragraph("", small)] if include_code else [])
