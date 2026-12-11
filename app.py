@@ -2242,9 +2242,9 @@ def exam_pdf(exam_id):
             table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.6, colors.grey)]))
             story.append(table)
         if q["type"] in ("multiple", "checkbox", "dropdown"):
-            for option in q.get("options", []):
+            for option_index, option in enumerate(q.get("options", []), 1):
                 marker = "☐" if q["type"] == "checkbox" else "○"
-                story.append(Paragraph(escape(f"{marker} {option}"), styles["Normal"]))
+                story.append(Paragraph(escape(f"{option_index}. {marker} {option}"), styles["Normal"]))
         elif q["type"] == "true_false" and not q.get("subquestions"):
             story.append(Paragraph("☐ Verdadero       ☐ Falso", styles["Normal"]))
         elif q["type"] == "paragraph":
@@ -2316,8 +2316,8 @@ def exam_docx(exam_id):
                 for cell in row.cells:
                     cell.width = Cm(1)
         if q["type"] in ("multiple", "checkbox", "dropdown"):
-            for option in q.get("options", []):
-                document.add_paragraph(("☐ " if q["type"] == "checkbox" else "○ ") + option)
+            for option_index, option in enumerate(q.get("options", []), 1):
+                document.add_paragraph(f"{option_index}. " + ("☐ " if q["type"] == "checkbox" else "○ ") + option)
         elif q["type"] == "true_false" and not q.get("subquestions"):
             document.add_paragraph("☐ Verdadero       ☐ Falso")
         elif q["type"] == "paragraph":
