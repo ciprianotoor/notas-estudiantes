@@ -2097,6 +2097,7 @@ def exams_view():
             text = exercises[0] if exercises else ""
             use_subpoints = bool(request.form.get(f"use_subpoints_{index}"))
             exercise_points = []
+            exercise_types = request.form.getlist(f"exercise_type_{index}")
             for value in request.form.getlist(f"exercise_points_{index}"):
                 try:
                     exercise_points.append(max(0, float(value or 0)))
@@ -2132,7 +2133,7 @@ def exams_view():
                         filename = f"exam_{teacher_id}_{uuid.uuid4().hex}{extension}"
                         image.save(os.path.join(UPLOAD_DIR, filename))
                         image_paths.append(filename)
-            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
+            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "exercise_types": exercise_types, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
         total = round(sum(item["points"] for item in questions), 2)
         with db() as connection:
             connection.execute("INSERT INTO exams(teacher_id,title,description,subject,grade,section,partial,exam_date,academic_year,total_points,questions_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (teacher_id, title, request.form.get("description", "").strip(), request.form.get("subject", "").strip(), request.form.get("grade", "").strip(), request.form.get("section", "").strip(), request.form.get("partial", "").strip(), request.form.get("exam_date", "").strip(), request.form.get("academic_year", "").strip(), total, json.dumps(questions, ensure_ascii=False)))
