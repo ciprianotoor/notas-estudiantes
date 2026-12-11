@@ -9,6 +9,12 @@ Aplicación Flask para gestionar grupos, matrículas, asignaturas, notas por par
 > contener errores y cambios importantes. Realiza un respaldo de `data/` antes
 > de actualizar o migrar la instalación.
 
+> **Base de datos demostrativa:** este repositorio incluye `data/notas.db` con
+> estudiantes, notas y grupos ficticios para familiarizarse con el sistema.
+> **No son datos reales. Antes de usar la aplicación en un colegio, vacía o
+> reemplaza completamente esa base de datos y configura la información
+> institucional, usuarios, grupos y matrículas reales.**
+
 ## Licencia y autoría
 
 Este proyecto fue creado y es mantenido por **Cipriano** (`ciprianotoor`). Se
