@@ -2244,7 +2244,8 @@ def exam_pdf(exam_id):
         if q["type"] in ("multiple", "checkbox", "dropdown"):
             for option_index, option in enumerate(q.get("options", []), 1):
                 marker = "☐" if q["type"] == "checkbox" else "○"
-                story.append(Paragraph(escape(f"{option_index}. {marker} {option}"), styles["Normal"]))
+                letter = chr(96 + option_index) if option_index <= 26 else str(option_index)
+                story.append(Paragraph(escape(f"{letter}) {marker} {option}"), styles["Normal"]))
         elif q["type"] == "true_false" and not q.get("subquestions"):
             story.append(Paragraph("☐ Verdadero       ☐ Falso", styles["Normal"]))
         elif q["type"] == "paragraph":
@@ -2317,7 +2318,8 @@ def exam_docx(exam_id):
                     cell.width = Cm(1)
         if q["type"] in ("multiple", "checkbox", "dropdown"):
             for option_index, option in enumerate(q.get("options", []), 1):
-                document.add_paragraph(f"{option_index}. " + ("☐ " if q["type"] == "checkbox" else "○ ") + option)
+                letter = chr(96 + option_index) if option_index <= 26 else str(option_index)
+                document.add_paragraph(f"{letter}) " + ("☐ " if q["type"] == "checkbox" else "○ ") + option)
         elif q["type"] == "true_false" and not q.get("subquestions"):
             document.add_paragraph("☐ Verdadero       ☐ Falso")
         elif q["type"] == "paragraph":
