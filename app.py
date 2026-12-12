@@ -1690,9 +1690,14 @@ def dashboard_report_pdf():
     def report_footer(canvas, doc):
         canvas.saveState(); width, _ = landscape(legal); y = 32
         canvas.setStrokeColor(colors.HexColor("#9aa8b6")); canvas.setLineWidth(.6)
-        canvas.rect(42, y, 115, 30, stroke=1, fill=0); canvas.setFont("Helvetica", 7); canvas.drawCentredString(99, y - 10, "SELLO DE DIRECCIÓN")
-        canvas.line(210, y, 390, y); canvas.drawCentredString(300, y - 10, f"Firma docente guía: {guide_name}")
-        canvas.line(470, y, 650, y); canvas.drawCentredString(560, y - 10, "Firma de Dirección")
+        block_width = 510
+        block_start = (width - block_width) / 2
+        first_center = block_start + 85
+        second_center = block_start + 255
+        third_center = block_start + 425
+        canvas.line(block_start, y, block_start + 170, y); canvas.setFont("Helvetica", 7); canvas.drawCentredString(first_center, y - 10, "SELLO DE DIRECCIÓN")
+        canvas.line(block_start + 170, y, block_start + 340, y); canvas.drawCentredString(second_center, y - 10, f"Firma docente guía: {guide_name}")
+        canvas.line(block_start + 340, y, block_start + 510, y); canvas.drawCentredString(third_center, y - 10, "Firma de Dirección")
         canvas.setFillColor(colors.HexColor("#667085")); canvas.drawRightString(width - 28, 16, f"Página {doc.page}"); canvas.restoreState()
     document.build(story, onFirstPage=report_footer, onLaterPages=report_footer); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name="reporte-situacion-academica.pdf")
@@ -4603,9 +4608,11 @@ def grade_sheet_pdf():
     def sheet_footer(canvas, doc):
         canvas.saveState(); y = 24
         canvas.setStrokeColor(colors.HexColor("#9aa8b6")); canvas.setLineWidth(.6)
-        canvas.setLineWidth(.6); canvas.line(30, y, 160, y); canvas.setFont("Helvetica", 7); canvas.drawCentredString(95, y - 10, "Sello de Dirección")
-        canvas.line(180, y, 360, y); canvas.drawCentredString(270, y - 9, f"Firma docente guía: {teacher_info['name'] if teacher_info else 'Docente guía'}")
-        canvas.line(420, y, 600, y); canvas.drawCentredString(510, y - 9, "Firma de Dirección")
+        block_width = 510
+        block_start = (page[0] - block_width) / 2
+        canvas.setLineWidth(.6); canvas.line(block_start, y, block_start + 170, y); canvas.setFont("Helvetica", 7); canvas.drawCentredString(block_start + 85, y - 10, "Sello de Dirección")
+        canvas.line(block_start + 170, y, block_start + 340, y); canvas.drawCentredString(block_start + 255, y - 9, f"Firma docente guía: {teacher_info['name'] if teacher_info else 'Docente guía'}")
+        canvas.line(block_start + 340, y, block_start + 510, y); canvas.drawCentredString(block_start + 425, y - 9, "Firma de Dirección")
         canvas.setFillColor(colors.HexColor("#667085")); canvas.drawRightString(page[0] - 18, 10, f"Página {doc.page}"); canvas.restoreState()
     document.build(story, onFirstPage=sheet_footer, onLaterPages=sheet_footer); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name="sabana-de-notas.pdf")
@@ -4758,7 +4765,7 @@ def promotion_report_pdf():
     withdrawn_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#d9eaf7"), ("GRID", (0, 0), (-1, -1), .35, colors.grey), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
     story.append(withdrawn_table)
     story.extend([Spacer(1, 20), Paragraph("Observaciones: ________________________________________________________________________________________________", small), Spacer(1, 28)])
-    signature_data = [["________________________________", "________________________________"], ["Firma del docente", "Sello y firma de Dirección"]]
+    signature_data = [["________________________________", "________________________________"], ["Firma del docente", "Sello de Dirección"]]
     signature_table = Table(signature_data, colWidths=[3.8*inch, 3.8*inch], hAlign="CENTER")
     signature_table.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, 0), 4)]))
     story.append(signature_table)
@@ -5317,7 +5324,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
                 ]))
                 return table
-            right_panel = notes + panel([Paragraph("SELLO DEL CENTRO EDUCATIVO", panel_center_title), Paragraph("____________________________", center_style)])
+            right_panel = notes + panel([Paragraph("____________________________", center_style), Paragraph("SELLO DEL CENTRO EDUCATIVO", panel_center_title)])
             story += [two_panels(cover, identity), PageBreak(), two_panels(academic + conduct_panel, right_panel)]
         else:
             story += [Paragraph("Resumen de notas por materia y cortes evaluativos", styles["Heading3"]), summary_table, Spacer(1, 6)]
