@@ -3194,7 +3194,26 @@ def grades(student_id):
     with db() as connection:
         for p in range(1, 5):
             attendance_percent[p] = round(attendance_conduct_percent(connection, student_id, p))
-    return render_template("grades.html", student=student, partials=partials, final=display_final, conduct_evaluations=conduct_evaluations, attendance_percent=attendance_percent, history=history, subjects=subjects, current_subject_id=selected_subject_id, selected_subject_name=selected_subject_name, is_conduct=selected_subject_name.strip().lower() == "conducta", is_guide=is_guide_teacher(teacher_id), is_admin=teacher_is_admin(teacher_id), is_director=teacher_is_director(teacher_id), is_secretary=teacher_is_secretary(teacher_id), can_edit_grades=can_edit_grades)
+    selected_overview_partial = request.args.get("overview_partial", type=int) or 0
+    with db() as connection:
+        overview_rows = connection.execute("""SELECT s.name AS subject_name, pg.partial,
+            ROUND(COALESCE(pg.work1,0)+COALESCE(pg.work2,0)+COALESCE(pg.work3,0)+COALESCE(pg.work4,0)+COALESCE(pg.work5,0)+COALESCE(pg.work6,0)+COALESCE(pg.exam,0),2) AS score
+            FROM partial_grades pg JOIN subjects s ON s.id=pg.subject_id
+            WHERE pg.student_id=? ORDER BY s.name, pg.partial""", (student_id,)).fetchall()
+        overview_conduct = connection.execute("SELECT partial,quantitative AS score FROM conduct_evaluations WHERE student_id=?", (student_id,)).fetchall()
+    overview = {}
+    for row in overview_rows:
+        overview.setdefault(row["subject_name"], {})[row["partial"]] = float(row["score"] or 0)
+    if overview_conduct:
+        overview["Conducta"] = {row["partial"]: float(row["score"] or 0) for row in overview_conduct}
+    overview_table = []
+    for subject_name, values in sorted(overview.items()):
+        selected = [values.get(selected_overview_partial)] if selected_overview_partial else [values.get(p) for p in PARTIALS]
+        selected = [v for v in selected if v is not None]
+        overview_table.append({"name": subject_name, "values": [values.get(p) for p in PARTIALS], "average": round(sum(selected) / len(selected), 2) if selected else None})
+    overview_values = [row["average"] for row in overview_table if row["average"] is not None]
+    overview_average = round(sum(overview_values) / len(overview_values), 2) if overview_values else 0
+    return render_template("grades.html", student=student, partials=partials, final=display_final, conduct_evaluations=conduct_evaluations, attendance_percent=attendance_percent, history=history, subjects=subjects, current_subject_id=selected_subject_id, selected_subject_name=selected_subject_name, is_conduct=selected_subject_name.strip().lower() == "conducta", is_guide=is_guide_teacher(teacher_id), is_admin=teacher_is_admin(teacher_id), is_director=teacher_is_director(teacher_id), is_secretary=teacher_is_secretary(teacher_id), can_edit_grades=can_edit_grades, overview_table=overview_table, overview_average=overview_average, selected_overview_partial=selected_overview_partial)
 
 
 @app.post("/students/<int:student_id>/profile")
