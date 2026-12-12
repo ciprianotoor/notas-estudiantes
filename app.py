@@ -5257,7 +5257,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 Paragraph("Turno: NR · Departamento: NR", panel_style),
                 Paragraph("Municipio: NR · Nº de matrícula: " + str(student['code']), panel_style),
                 Paragraph(f"Año lectivo: {student['group_year'] or datetime.now().year} · Corte: {partials_label}", panel_style),
-                Spacer(1, 10), Paragraph("FIRMAS DEL DOCENTE GUÍA POR CORTE", panel_title),
+                Spacer(1, 10), Paragraph("FIRMAS", panel_title),
                 tutor_signatures_block,
                 Spacer(1, 12), Paragraph("Parciales incluidos", panel_title),
                 Paragraph(partials_label, panel_style), Spacer(1, 12),
