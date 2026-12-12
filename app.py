@@ -5208,7 +5208,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             panel_title = ParagraphStyle("panel_title", parent=styles["Heading2"], fontSize=11, leading=13, alignment=TA_CENTER, textColor="#12385b", spaceAfter=6)
             panel_center_title = panel_title
             panel_small = ParagraphStyle("panel_small", parent=panel_style, fontSize=7, leading=8.5, alignment=TA_JUSTIFY)
-            signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=4.4, leading=5)
+            signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=5.2, leading=6)
             def panel(items):
                 return [Spacer(1, 5), *items, Spacer(1, 5)]
             cover = panel([
@@ -5220,10 +5220,11 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 Paragraph(f"Grupo: {student['group_name'] or current['group_name']}", panel_style),
                 Spacer(1, 24), Paragraph("Año lectivo: " + str(student["group_year"] or datetime.now().year), panel_style),
             ])
+            panel_content_width = available_width / 2 - 32
             tutor_signatures = Table([
                 [Paragraph("CORTE", signature_header_style), Paragraph("DOCENTE GUÍA", signature_header_style), Paragraph("PADRE, MADRE O TUTOR", signature_header_style), Paragraph("ESTUDIANTE", signature_header_style)],
                 *[[Paragraph(partial_name(partial), panel_small), Paragraph("", centered_cell_style), Paragraph("", centered_cell_style), Paragraph("", centered_cell_style)] for partial in PARTIALS],
-            ], colWidths=[.78 * inch, .9 * inch, .9 * inch, .9 * inch], rowHeights=[22, 23, 23, 23, 23])
+            ], colWidths=[.75 * inch, 1.2 * inch, 2.0 * inch, 1.17 * inch], rowHeights=[28, 34, 34, 34, 34])
             tutor_signatures.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), "#17365d"), ("TEXTCOLOR", (0, 0), (-1, 0), "white"),
                 ("GRID", (0, 0), (-1, -1), .45, "#aebdcd"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -5232,7 +5233,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             ]))
             tutor_signatures.hAlign = "CENTER"
             panel_content_width = available_width / 2 - 32
-            tutor_width = 3.48 * inch
+            tutor_width = panel_content_width
             tutor_side = max((panel_content_width - tutor_width) / 2, 0)
             tutor_signatures_block = Table(
                 [[None, tutor_signatures, None]],
