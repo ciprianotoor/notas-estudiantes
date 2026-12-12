@@ -2515,7 +2515,7 @@ def enrollment():
             ORDER BY g.academic_year DESC,g.name,s.name,c.name
         """).fetchall()]
         recent_students = connection.execute(f"""
-            SELECT s.id,s.code,s.name,s.section,s.enrollment_status,g.name AS group_name,
+            SELECT s.id,s.code,s.name,s.section,s.enrollment_status,g.id AS group_id,g.name AS group_name,
                    s.created_at, COUNT(DISTINCT sc.class_id) AS class_count
             FROM students s LEFT JOIN groups g ON g.id=s.group_id
             LEFT JOIN student_classes sc ON sc.student_id=s.id
