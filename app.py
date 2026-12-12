@@ -2429,15 +2429,27 @@ def enrollment_register():
         valid_classes = {row["id"] for row in connection.execute("SELECT id FROM classes WHERE group_id=?", (group_id,)).fetchall()}
         class_ids = [class_id for class_id in class_ids if class_id in valid_classes]
         try:
-            connection.execute("""INSERT INTO students(code,name,section,birth_date,gender,academic_situation,
-                               guardian_name,guardian_relationship,guardian_phone,guardian_alt_phone,
-                               emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,address,health_notes,group_id,teacher_id)
-                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (code, name, section, birth_date, gender, academic_situation,
-                               guardian_name, guardian_relationship, guardian_phone, guardian_alt_phone,
-                               emergency_contact_name, emergency_contact_relationship, emergency_contact_phone,address,health_notes,group_id,teacher_id))
-            student_id = connection.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+            existing = connection.execute("SELECT id FROM students WHERE code=? COLLATE NOCASE", (code,)).fetchone()
+            if existing:
+                student_id = existing["id"]
+                connection.execute("""UPDATE students SET name=?,section=?,birth_date=?,gender=?,academic_situation=?,
+                                   guardian_name=?,guardian_relationship=?,guardian_phone=?,guardian_alt_phone=?,
+                                   emergency_contact_name=?,emergency_contact_relationship=?,emergency_contact_phone=?,
+                                   address=?,health_notes=?,group_id=?,teacher_id=?,enrollment_status='active' WHERE id=?""",
+                                   (name, section, birth_date, gender, academic_situation, guardian_name, guardian_relationship,
+                                    guardian_phone, guardian_alt_phone, emergency_contact_name, emergency_contact_relationship,
+                                    emergency_contact_phone, address, health_notes, group_id, teacher_id, student_id))
+            else:
+                connection.execute("""INSERT INTO students(code,name,section,birth_date,gender,academic_situation,
+                                   guardian_name,guardian_relationship,guardian_phone,guardian_alt_phone,
+                                   emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,address,health_notes,group_id,teacher_id)
+                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (code, name, section, birth_date, gender, academic_situation,
+                                   guardian_name, guardian_relationship, guardian_phone, guardian_alt_phone,
+                                   emergency_contact_name, emergency_contact_relationship, emergency_contact_phone,address,health_notes,group_id,teacher_id))
+                student_id = connection.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+            connection.execute("DELETE FROM student_classes WHERE student_id=?", (student_id,))
             connection.executemany("INSERT OR IGNORE INTO student_classes(student_id,class_id) VALUES(?,?)", [(student_id, class_id) for class_id in class_ids])
-            flash("Matrícula registrada correctamente.", "success")
+            flash("Matrícula registrada y expediente reutilizado correctamente." if existing else "Matrícula registrada correctamente.", "success")
         except sqlite3.IntegrityError:
             flash("No se pudo registrar la matrícula. Verifica que el código no esté repetido.", "error")
     return redirect(url_for("enrollment"))
