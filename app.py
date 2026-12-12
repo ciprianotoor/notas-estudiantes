@@ -5325,7 +5325,21 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
                 ]))
                 return table
-            right_panel = notes + panel([Paragraph("____________________________", center_style), Paragraph("SELLO DEL CENTRO EDUCATIVO", panel_center_title)])
+            seal_width = available_width / 2 - 32
+            seal_table = Table(
+                [[""], [Paragraph("SELLO DEL CENTRO EDUCATIVO", panel_center_title)]],
+                colWidths=[seal_width],
+                rowHeights=[90, 24],
+            )
+            seal_table.setStyle(TableStyle([
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                ("LINEBELOW", (0, 0), (0, 0), .8, "#26384a"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            seal_table.hAlign = "CENTER"
+            right_panel = notes + panel([seal_table])
             story += [two_panels(cover, identity), PageBreak(), two_panels(academic + conduct_panel, right_panel)]
         else:
             story += [Paragraph("Resumen de notas por materia y cortes evaluativos", styles["Heading3"]), summary_table, Spacer(1, 6)]
