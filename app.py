@@ -2107,7 +2107,7 @@ def exams_view():
             # ejercicio también define el tipo principal del ítem para que
             # las exportaciones existentes sigan funcionando.
             exercise_types = request.form.getlist(f"exercise_type_{index}")
-            exercise_labels = [x.strip() or "Ejercicio" for x in request.form.getlist(f"exercise_labels_{index}")]
+            exercise_labels = [x.strip() or "Pregunta" for x in request.form.getlist(f"exercise_labels_{index}")]
             if exercise_types:
                 kind = clean_choice(exercise_types[0], ("multiple", "checkbox", "dropdown", "short", "paragraph", "true_false", "complete", "matching", "draw", "translate", "classify", "order", "develop", "insert_image", "grid", "extra"), kind)
             try:
@@ -2124,6 +2124,8 @@ def exams_view():
             exercise_options = [x.strip() for x in request.form.getlist(f"exercise_options_{index}")]
             exercise_grid_rows = [x.strip() for x in request.form.getlist(f"exercise_grid_rows_{index}")]
             exercise_grid_cols = [x.strip() for x in request.form.getlist(f"exercise_grid_cols_{index}")]
+            matching_left = [x.strip() for x in request.form.getlist(f"matching_left_{index}")]
+            matching_right = [x.strip() for x in request.form.getlist(f"matching_right_{index}")]
             if exercise_options:
                 # Compatibilidad con exportaciones actuales: el primer
                 # bloque de opciones sigue disponible como options del ítem.
@@ -2152,7 +2154,7 @@ def exams_view():
                         filename = f"exam_{teacher_id}_{uuid.uuid4().hex}{extension}"
                         image.save(os.path.join(UPLOAD_DIR, filename))
                         image_paths.append(filename)
-            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "exercise_types": exercise_types, "exercise_labels": exercise_labels, "exercise_options": exercise_options, "exercise_grid_rows": exercise_grid_rows, "exercise_grid_cols": exercise_grid_cols, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
+            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "exercise_types": exercise_types, "exercise_labels": exercise_labels, "exercise_options": exercise_options, "exercise_grid_rows": exercise_grid_rows, "exercise_grid_cols": exercise_grid_cols, "matching_left": matching_left, "matching_right": matching_right, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
         total = round(sum(item["points"] for item in questions), 2)
         with db() as connection:
             connection.execute("INSERT INTO exams(teacher_id,title,description,subject,grade,section,partial,exam_date,academic_year,total_points,questions_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (teacher_id, title, request.form.get("description", "").strip(), request.form.get("subject", "").strip(), request.form.get("grade", "").strip(), request.form.get("section", "").strip(), request.form.get("partial", "").strip(), request.form.get("exam_date", "").strip(), request.form.get("academic_year", "").strip(), total, json.dumps(questions, ensure_ascii=False)))
@@ -2242,7 +2244,8 @@ def exam_pdf(exam_id):
         for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
             value = q.get("exercise_points", [])[exercise_index - 1] if q.get("use_subpoints") and exercise_index <= len(q.get("exercise_points", [])) else None
             suffix = f" ({value:g} pts)" if value is not None else ""
-            story.append(Paragraph(escape(f"{exercise_index}. {exercise}{suffix}" if len(q.get("exercises") or []) > 1 else f"{exercise}{suffix}"), styles["Normal"]))
+            label = (q.get("exercise_labels") or ["Pregunta"])[exercise_index - 1] if exercise_index <= len(q.get("exercise_labels") or ["Pregunta"]) else "Pregunta"
+            story.append(Paragraph(escape(f"{exercise_index} {label}: {exercise}{suffix}"), styles["Normal"]))
             exercise_type = (q.get("exercise_types") or [q.get("type", "short")])[exercise_index - 1] if exercise_index <= len(q.get("exercise_types") or [q.get("type", "short")]) else q.get("type", "short")
             exercise_option_text = (q.get("exercise_options") or [""])[exercise_index - 1] if exercise_index <= len(q.get("exercise_options") or [""]) else ""
             if exercise_type in ("multiple", "checkbox", "dropdown") and exercise_option_text:
@@ -2326,7 +2329,10 @@ def exam_docx(exam_id):
         for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
             value = q.get("exercise_points", [])[exercise_index - 1] if q.get("use_subpoints") and exercise_index <= len(q.get("exercise_points", [])) else None
             suffix = f" ({value:g} pts)" if value is not None else ""
-            document.add_paragraph(f"{exercise_index}. {exercise}{suffix}" if len(q.get("exercises") or []) > 1 else f"{exercise}{suffix}")
+            label = (q.get("exercise_labels") or ["Pregunta"])[exercise_index - 1] if exercise_index <= len(q.get("exercise_labels") or ["Pregunta"]) else "Pregunta"
+            exercise_paragraph = document.add_paragraph()
+            exercise_paragraph.add_run(f"{exercise_index} {label}: ").bold = True
+            exercise_paragraph.add_run(f"{exercise}{suffix}")
             exercise_type = (q.get("exercise_types") or [q.get("type", "short")])[exercise_index - 1] if exercise_index <= len(q.get("exercise_types") or [q.get("type", "short")]) else q.get("type", "short")
             exercise_option_text = (q.get("exercise_options") or [""])[exercise_index - 1] if exercise_index <= len(q.get("exercise_options") or [""]) else ""
             if exercise_type in ("multiple", "checkbox", "dropdown") and exercise_option_text:
