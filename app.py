@@ -40,9 +40,6 @@ def draw_standard_pdf_header(canvas, doc, school_name=None, academic_year=None):
     canvas.saveState()
     width, height = doc.pagesize
     bottom = 7
-    canvas.setStrokeColor(colors.HexColor("#c4ced9"))
-    canvas.setLineWidth(.4)
-    canvas.line(doc.leftMargin, bottom + 8, width - doc.rightMargin, bottom + 8)
     canvas.setFillColor(colors.HexColor("#26384a"))
     canvas.setFont("Helvetica", 8)
     canvas.drawString(doc.leftMargin, bottom, f"Página {doc.page}")
