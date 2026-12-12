@@ -347,10 +347,16 @@ def init_db():
         for column, definition in (("grade", "TEXT DEFAULT ''"), ("section", "TEXT DEFAULT ''"), ("academic_year", "INTEGER DEFAULT NULL")):
             if column not in group_columns:
                 connection.execute(f"ALTER TABLE groups ADD COLUMN {column} {definition}")
+        for column, definition in (("whatsapp_link", "TEXT DEFAULT ''"), ("whatsapp_qr", "TEXT DEFAULT ''"), ("classroom_link", "TEXT DEFAULT ''"), ("classroom_qr", "TEXT DEFAULT ''"), ("teacher_contact_phone", "TEXT DEFAULT ''"), ("teacher_contact_email", "TEXT DEFAULT ''")):
+            if column not in group_columns:
+                connection.execute(f"ALTER TABLE groups ADD COLUMN {column} {definition}")
         student_columns = {row["name"] for row in connection.execute("PRAGMA table_info(students)")}
         if "teacher_id" not in student_columns:
             connection.execute("ALTER TABLE students ADD COLUMN teacher_id INTEGER")
         for column, definition in (("conduct_score", "REAL DEFAULT NULL"), ("conduct_criteria", "TEXT DEFAULT ''"), ("conduct_incidents", "TEXT DEFAULT ''")):
+            if column not in student_columns:
+                connection.execute(f"ALTER TABLE students ADD COLUMN {column} {definition}")
+        for column, definition in (("inclusion_condition", "TEXT DEFAULT ''"), ("inclusion_needs", "TEXT DEFAULT ''"), ("inclusion_communication", "TEXT DEFAULT ''"), ("inclusion_sensory", "TEXT DEFAULT ''"), ("inclusion_strategies", "TEXT DEFAULT ''"), ("inclusion_adjustments", "TEXT DEFAULT ''"), ("inclusion_followup", "TEXT DEFAULT ''")):
             if column not in student_columns:
                 connection.execute(f"ALTER TABLE students ADD COLUMN {column} {definition}")
         conduct_columns = {row["name"] for row in connection.execute("PRAGMA table_info(conduct_evaluations)")}
@@ -1693,6 +1699,30 @@ def groups():
         if not is_guide_teacher(teacher_id) and not teacher_is_admin(teacher_id):
             flash("Solo el administrador o el docente guía pueden gestionar esta información.", "error")
             return redirect(url_for("groups"))
+        if request.form.get("action") == "update_community":
+            group_id = request.form.get("group_id", type=int)
+            whatsapp_link = request.form.get("whatsapp_link", "").strip()
+            classroom_link = request.form.get("classroom_link", "").strip()
+            teacher_contact_phone = request.form.get("teacher_contact_phone", "").strip()
+            teacher_contact_email = request.form.get("teacher_contact_email", "").strip()
+            with db() as connection:
+                group = connection.execute("SELECT teacher_id,whatsapp_qr,classroom_qr FROM groups WHERE id=?", (group_id,)).fetchone()
+                if not group or (not teacher_is_admin(teacher_id) and group["teacher_id"] != teacher_id):
+                    flash("No tienes permiso para actualizar este grupo.", "error")
+                    return redirect(url_for("groups"))
+                qr_values = {}
+                for field, old_value in (("whatsapp_qr", group["whatsapp_qr"]), ("classroom_qr", group["classroom_qr"])):
+                    uploaded = request.files.get(field)
+                    if uploaded and uploaded.filename:
+                        filename = secure_filename(f"grupo-{group_id}-{field}-{uploaded.filename}")
+                        os.makedirs(UPLOAD_DIR, exist_ok=True)
+                        uploaded.save(os.path.join(UPLOAD_DIR, filename))
+                        qr_values[field] = filename
+                    else:
+                        qr_values[field] = old_value or ""
+                connection.execute("UPDATE groups SET whatsapp_link=?,whatsapp_qr=?,classroom_link=?,classroom_qr=?,teacher_contact_phone=?,teacher_contact_email=? WHERE id=?", (whatsapp_link, qr_values["whatsapp_qr"], classroom_link, qr_values["classroom_qr"], teacher_contact_phone, teacher_contact_email, group_id))
+            flash("Datos de comunidad del grupo actualizados.", "success")
+            return redirect(url_for("groups"))
         if request.form.get("action") == "update_context":
             if not teacher_is_admin(teacher_id):
                 flash("Solo el director puede organizar los grupos.", "error")
@@ -1719,6 +1749,7 @@ def groups():
             section = request.form.get("section", "").strip().upper()
             class_ids = [int(value) for value in request.form.getlist("class_id") if value.isdigit()]
             student_id = request.form.get("student_id", type=int)
+            profile_fields = {key: request.form.get(key, "").strip() for key in ("birth_date", "gender", "academic_situation", "guardian_name", "guardian_relationship", "guardian_phone", "health_notes", "special_needs", "allergies", "authorized_medications", "authorized_pickup", "administrative_notes", "inclusion_condition", "inclusion_needs", "inclusion_communication", "inclusion_sensory", "inclusion_strategies", "inclusion_adjustments", "inclusion_followup")}
             if not group_id or not code or not name or (action == "update_student" and not student_id):
                 flash("Grupo, código y nombre del estudiante son obligatorios.", "error")
                 return redirect(url_for("groups"))
@@ -1782,9 +1813,13 @@ def groups():
                         if not belongs_to_group:
                             flash("El estudiante no pertenece a este grupo.", "error")
                             return redirect(url_for("groups"))
+                        if "inclusion_condition" not in request.form:
+                            current = connection.execute("SELECT guardian_name,guardian_relationship,guardian_phone,health_notes,special_needs,allergies,authorized_medications,authorized_pickup,administrative_notes,inclusion_condition,inclusion_needs,inclusion_communication,inclusion_sensory,inclusion_strategies,inclusion_adjustments,inclusion_followup FROM students WHERE id=?", (student_id,)).fetchone()
+                            for key in profile_fields:
+                                if key in current.keys(): profile_fields[key] = current[key] or ""
                         connection.execute(
-                            "UPDATE students SET code=?,name=?,section=?,birth_date=?,gender=?,academic_situation=? WHERE id=?",
-                            (code, name, section, birth_date, gender, academic_situation, student_id),
+                            "UPDATE students SET code=?,name=?,section=?,birth_date=?,gender=?,academic_situation=?,guardian_name=?,guardian_relationship=?,guardian_phone=?,health_notes=?,special_needs=?,allergies=?,authorized_medications=?,authorized_pickup=?,administrative_notes=?,inclusion_condition=?,inclusion_needs=?,inclusion_communication=?,inclusion_sensory=?,inclusion_strategies=?,inclusion_adjustments=?,inclusion_followup=? WHERE id=?",
+                            (code, name, section, profile_fields["birth_date"], profile_fields["gender"], profile_fields["academic_situation"], profile_fields["guardian_name"], profile_fields["guardian_relationship"], profile_fields["guardian_phone"], profile_fields["health_notes"], profile_fields["special_needs"], profile_fields["allergies"], profile_fields["authorized_medications"], profile_fields["authorized_pickup"], profile_fields["administrative_notes"], profile_fields["inclusion_condition"], profile_fields["inclusion_needs"], profile_fields["inclusion_communication"], profile_fields["inclusion_sensory"], profile_fields["inclusion_strategies"], profile_fields["inclusion_adjustments"], profile_fields["inclusion_followup"], student_id),
                         )
                         connection.execute(
                             "DELETE FROM student_classes WHERE student_id=?",
@@ -1864,7 +1899,7 @@ def groups():
         for group in group_rows:
             classes = group_enrollment_class_options(group["id"])
             students = connection.execute("""
-                SELECT s.id,s.code,s.name,s.section,
+                SELECT s.*,
                        GROUP_CONCAT(DISTINCT sc.class_id) AS enrolled_class_ids,
                        COALESCE(pg.grade_records,0) AS grade_records,
                        COALESCE(pg.pending_grade_records,0) AS pending_grade_records
@@ -2436,6 +2471,8 @@ def enrollment_register():
         "enrollment_date", "academic_year", "previous_school", "previous_grade",
         "birth_certificate_status", "identity_document_status", "certificate_status",
         "special_needs", "blood_type", "allergies", "authorized_medications",
+        "inclusion_condition", "inclusion_needs", "inclusion_communication", "inclusion_sensory",
+        "inclusion_strategies", "inclusion_adjustments", "inclusion_followup",
         "authorized_pickup", "transport_route", "administrative_notes")}
     extra_fields["enrollment_date"] = extra_fields["enrollment_date"] or datetime.now().date().isoformat()
     group_id = request.form.get("group_id", type=int)
@@ -3299,6 +3336,16 @@ def school_logo():
     filename = current["logo_filename"] if current else ""
     path = os.path.join(UPLOAD_DIR, filename) if filename else ""
     if not path or not os.path.isfile(path):
+        return "", 404
+    return send_file(path)
+
+
+@app.get("/uploaded/<filename>")
+@teacher_required
+def uploaded_file(filename):
+    safe_name = os.path.basename(filename)
+    path = os.path.join(UPLOAD_DIR, safe_name)
+    if not os.path.isfile(path):
         return "", 404
     return send_file(path)
 
