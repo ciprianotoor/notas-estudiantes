@@ -5208,17 +5208,18 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             panel_title = ParagraphStyle("panel_title", parent=styles["Heading2"], fontSize=11, leading=13, alignment=TA_CENTER, textColor="#12385b", spaceAfter=6)
             panel_center_title = panel_title
             panel_small = ParagraphStyle("panel_small", parent=panel_style, fontSize=7, leading=8.5, alignment=TA_JUSTIFY)
+            panel_center_style = ParagraphStyle("panel_center", parent=panel_style, alignment=TA_CENTER)
             signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=5.2, leading=6)
             def panel(items):
                 return [Spacer(1, 5), *items, Spacer(1, 5)]
             cover = panel([
                 Paragraph(current["school_name"], styles["Title"]),
                 Spacer(1, 20), Paragraph("BOLETÍN DE EVALUACIÓN", panel_title),
-                Paragraph("Documento académico anual", panel_style), Spacer(1, 20),
+                Paragraph("Documento académico anual", panel_center_style), Spacer(1, 20),
                 Paragraph(student["name"], ParagraphStyle("student_name", parent=panel_title, fontSize=16, alignment=TA_CENTER)),
-                Paragraph(f"Código: {student['code']}", panel_style),
-                Paragraph(f"Grupo: {student['group_name'] or current['group_name']}", panel_style),
-                Spacer(1, 24), Paragraph("Año lectivo: " + str(student["group_year"] or datetime.now().year), panel_style),
+                Paragraph(f"Código: {student['code']}", panel_center_style),
+                Paragraph(f"Grupo: {student['group_name'] or current['group_name']}", panel_center_style),
+                Spacer(1, 24), Paragraph("Año lectivo: " + str(student["group_year"] or datetime.now().year), panel_center_style),
             ])
             panel_content_width = available_width / 2 - 32
             tutor_signatures = Table([
@@ -5253,17 +5254,17 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 Paragraph(f"Centro educativo: {current['school_name']}", panel_style),
                 Paragraph(f"Docente guía: {current['teacher_name']}", panel_style),
                 Paragraph(f"Estudiante: {student['name']}", panel_style),
-                Paragraph(f"Código: {student['code']} · Grupo: {student['group_name'] or current['group_name']}", panel_style),
-                Paragraph(f"Grado: {student['group_grade'] or 'NR'} · Sección: {student['group_section'] or 'NR'}", panel_style),
-                Paragraph("Turno: NR · Departamento: NR", panel_style),
-                Paragraph("Municipio: NR · Nº de matrícula: " + str(student['code']), panel_style),
-                Paragraph(f"Año lectivo: {student['group_year'] or datetime.now().year} · Corte: {partials_label}", panel_style),
+                Paragraph(f"Código: {student['code']} · Grupo: {student['group_name'] or current['group_name']}", panel_center_style),
+                Paragraph(f"Grado: {student['group_grade'] or 'NR'} · Sección: {student['group_section'] or 'NR'}", panel_center_style),
+                Paragraph("Turno: NR · Departamento: NR", panel_center_style),
+                Paragraph("Municipio: NR · Nº de matrícula: " + str(student['code']), panel_center_style),
+                Paragraph(f"Año lectivo: {student['group_year'] or datetime.now().year} · Corte: {partials_label}", panel_center_style),
                 Spacer(1, 10), Paragraph("FIRMAS", panel_title),
                 tutor_signatures_block,
                 Spacer(1, 12), Paragraph("Parciales incluidos", panel_title),
-                Paragraph(partials_label, panel_style), Spacer(1, 12),
-                Paragraph("PROMEDIO GLOBAL", panel_title), Paragraph(average_text, panel_style),
-                Paragraph(f"Promedio: {average_text}", panel_style),
+                Paragraph(partials_label, panel_center_style), Spacer(1, 12),
+                Paragraph("PROMEDIO GLOBAL", panel_title), Paragraph(average_text, panel_center_style),
+                Paragraph(f"Promedio: {average_text}", panel_center_style),
             ])
             academic = panel([Paragraph("EVALUACIÓN ACADÉMICA", panel_title), summary_table])
             conduct_panel = panel([Paragraph("CONDUCTA Y VALORACIÓN", panel_title)])
@@ -5302,7 +5303,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             cover[9:9] = [Spacer(1, 10), Paragraph("ESCALAS Y EQUIVALENCIAS", panel_title), scale_table_block]
             notes = panel([
                 Paragraph("OBSERVACIONES Y CIERRE", panel_title),
-                Paragraph(f"Criterios evaluativos: {current['evaluation_criteria'] or 'No registrados'}", panel_style),
+                Paragraph(f"Criterios evaluativos: {current['evaluation_criteria'] or 'No registrados'}", panel_center_style),
                 Spacer(1, 8), Paragraph("NOMENCLATURA", panel_title),
                 Paragraph("CN = cuantitativa · CL = cualitativa · SC = sin calificación · NR = no registrado", panel_style),
                 Spacer(1, 12), Paragraph("REFERENCIA DE EVALUACIÓN", panel_title),
