@@ -5211,13 +5211,15 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=5.2, leading=6)
             def panel(items):
                 return [Spacer(1, 5), *items, Spacer(1, 5)]
-            cover_items = []
+            cover_items = [
+                Paragraph(current["school_name"], styles["Title"]),
+                Spacer(1, 8),
+            ]
             if logo_path and os.path.isfile(logo_path):
                 cover_logo = PDFImage(logo_path, width=.85*inch, height=.85*inch, kind="proportional")
                 cover_logo.hAlign = "CENTER"
                 cover_items.extend([cover_logo, Spacer(1, 8)])
             cover_items.extend([
-                Paragraph(current["school_name"], styles["Title"]),
                 Spacer(1, 20), Paragraph("BOLETÍN DE EVALUACIÓN", panel_title),
                 Paragraph("Documento académico anual", panel_center_style), Spacer(1, 20),
                 Paragraph(student["name"], ParagraphStyle("student_name", parent=panel_title, fontSize=16, alignment=TA_CENTER)),
