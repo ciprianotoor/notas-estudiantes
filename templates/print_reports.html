@@ -14,6 +14,11 @@
 <div class="card">
   <form method="post" action="{{ url_for('teacher_selected_pdf') }}">
     <p class="muted">Selecciona estudiantes, clases, parciales y los detalles de conducta. Cada estudiante se genera en su propia página.</p>
+    {% if students %}
+    <button type="submit" class="report-generate-top">Generar PDF seleccionado</button>
+    {% else %}
+    <p class="muted">No hay estudiantes que coincidan con el filtro.</p>
+    {% endif %}
     <input type="hidden" name="class_filter" value="1">
     {% if class_options %}
     <h2>Clases</h2>
@@ -67,9 +72,6 @@
       </tr>
       {% endfor %}
     </table>
-    <button type="submit">Generar PDF seleccionado</button>
-    {% else %}
-    <p class="muted">No hay estudiantes que coincidan con el filtro.</p>
     {% endif %}
   </form>
 </div>
@@ -78,6 +80,7 @@
 .selection-list label{display:flex;align-items:center;gap:.55rem;padding:.75rem;background:#f8fafc;border:1px solid #eaecf0;border-radius:8px}
 .selection-list input{width:auto;margin:0}
 .selection-toggle{width:auto;margin:.25rem 0}
+.report-generate-top{width:100%;margin:.25rem 0 1rem}
 .student-selection-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}.student-selection-heading h2{margin:0}
 </style>
 <script>
