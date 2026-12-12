@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import uuid
 import random
+import math
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import Flask, flash, make_response, redirect, render_template, request, send_file, session, url_for
@@ -223,6 +224,20 @@ def init_db():
             ("emergency_contact_phone", "TEXT DEFAULT ''"),
             ("address", "TEXT DEFAULT ''"),
             ("health_notes", "TEXT DEFAULT ''"),
+            ("enrollment_date", "TEXT DEFAULT ''"),
+            ("academic_year", "TEXT DEFAULT ''"),
+            ("previous_school", "TEXT DEFAULT ''"),
+            ("previous_grade", "TEXT DEFAULT ''"),
+            ("birth_certificate_status", "TEXT DEFAULT 'Pendiente'"),
+            ("identity_document_status", "TEXT DEFAULT 'Pendiente'"),
+            ("certificate_status", "TEXT DEFAULT 'Pendiente'"),
+            ("special_needs", "TEXT DEFAULT ''"),
+            ("blood_type", "TEXT DEFAULT ''"),
+            ("allergies", "TEXT DEFAULT ''"),
+            ("authorized_medications", "TEXT DEFAULT ''"),
+            ("authorized_pickup", "TEXT DEFAULT ''"),
+            ("transport_route", "TEXT DEFAULT ''"),
+            ("administrative_notes", "TEXT DEFAULT ''"),
         ):
             if column not in columns:
                 connection.execute(f"ALTER TABLE students ADD COLUMN {column} {definition}")
@@ -770,12 +785,21 @@ def mined_subject_order(name):
     return (len(order), normalized)
 
 
+def safe_number(value, default=0.0):
+    """Convert stored/form values without allowing NaN or infinity into totals."""
+    try:
+        number = float(value or 0)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError):
+        return default
+
+
 def grade_value(row):
-    return round(sum(float(row[f"work{i}"] or 0) for i in range(1, 7)) + float(row["exam"] or 0), 2)
+    return round(sum(safe_number(row[f"work{i}"]) for i in range(1, 7)) + safe_number(row["exam"]), 2)
 
 
 def accumulated_value(row):
-    return round(sum(float(row[f"work{i}"] or 0) for i in range(1, 7)), 2)
+    return round(sum(safe_number(row[f"work{i}"]) for i in range(1, 7)), 2)
 
 
 def total_partials(partials):
@@ -789,8 +813,8 @@ def applied_grade(row):
 
 
 def applied_exam(row):
-    original = float(row.get("exam", 0) or 0)
-    recovery = float(row.get("recovery_score", 0) or 0)
+    original = safe_number(row.get("exam"))
+    recovery = safe_number(row.get("recovery_score"))
     accumulated = accumulated_value(row)
     if row.get("recovery_type") and accumulated > 50:
         return round(max(original, min(recovery, 40)), 2)
@@ -2408,6 +2432,12 @@ def enrollment_register():
     emergency_contact_phone = request.form.get("emergency_contact_phone", "").strip()
     address = request.form.get("address", "").strip()
     health_notes = request.form.get("health_notes", "").strip()
+    extra_fields = {key: request.form.get(key, "").strip() for key in (
+        "enrollment_date", "academic_year", "previous_school", "previous_grade",
+        "birth_certificate_status", "identity_document_status", "certificate_status",
+        "special_needs", "blood_type", "allergies", "authorized_medications",
+        "authorized_pickup", "transport_route", "administrative_notes")}
+    extra_fields["enrollment_date"] = extra_fields["enrollment_date"] or datetime.now().date().isoformat()
     group_id = request.form.get("group_id", type=int)
     class_ids = [int(value) for value in request.form.getlist("class_id") if value.isdigit()]
     if not code or not name or not group_id:
@@ -2422,30 +2452,32 @@ def enrollment_register():
             flash("La fecha de nacimiento no es válida.", "error")
             return redirect(url_for("enrollment"))
     with db() as connection:
-        group = connection.execute("SELECT id,teacher_id FROM groups WHERE id=?", (group_id,)).fetchone()
+        group = connection.execute("SELECT id,teacher_id,academic_year FROM groups WHERE id=?", (group_id,)).fetchone()
         if not group or (is_guide_teacher(teacher_id) and not teacher_is_admin(teacher_id) and group["teacher_id"] != teacher_id):
             flash("El grupo seleccionado no está disponible para tu cuenta.", "error")
             return redirect(url_for("enrollment"))
         valid_classes = {row["id"] for row in connection.execute("SELECT id FROM classes WHERE group_id=?", (group_id,)).fetchall()}
+        extra_fields["academic_year"] = extra_fields["academic_year"] or (group["academic_year"] or "")
         class_ids = [class_id for class_id in class_ids if class_id in valid_classes]
         try:
             existing = connection.execute("SELECT id FROM students WHERE code=? COLLATE NOCASE", (code,)).fetchone()
             if existing:
                 student_id = existing["id"]
-                connection.execute("""UPDATE students SET name=?,section=?,birth_date=?,gender=?,academic_situation=?,
-                                   guardian_name=?,guardian_relationship=?,guardian_phone=?,guardian_alt_phone=?,
-                                   emergency_contact_name=?,emergency_contact_relationship=?,emergency_contact_phone=?,
-                                   address=?,health_notes=?,group_id=?,teacher_id=?,enrollment_status='active' WHERE id=?""",
-                                   (name, section, birth_date, gender, academic_situation, guardian_name, guardian_relationship,
-                                    guardian_phone, guardian_alt_phone, emergency_contact_name, emergency_contact_relationship,
-                                    emergency_contact_phone, address, health_notes, group_id, teacher_id, student_id))
+                values = {"name": name, "section": section, "birth_date": birth_date, "gender": gender, "academic_situation": academic_situation,
+                          "guardian_name": guardian_name, "guardian_relationship": guardian_relationship, "guardian_phone": guardian_phone,
+                          "guardian_alt_phone": guardian_alt_phone, "emergency_contact_name": emergency_contact_name,
+                          "emergency_contact_relationship": emergency_contact_relationship, "emergency_contact_phone": emergency_contact_phone,
+                          "address": address, "health_notes": health_notes, "group_id": group_id, "teacher_id": teacher_id, **extra_fields}
+                assignments = ",".join(f"{key}=?" for key in values)
+                connection.execute(f"UPDATE students SET {assignments},enrollment_status='active' WHERE id=?", (*values.values(), student_id))
             else:
-                connection.execute("""INSERT INTO students(code,name,section,birth_date,gender,academic_situation,
-                                   guardian_name,guardian_relationship,guardian_phone,guardian_alt_phone,
-                                   emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,address,health_notes,group_id,teacher_id)
-                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (code, name, section, birth_date, gender, academic_situation,
-                                   guardian_name, guardian_relationship, guardian_phone, guardian_alt_phone,
-                                   emergency_contact_name, emergency_contact_relationship, emergency_contact_phone,address,health_notes,group_id,teacher_id))
+                values = {"code": code, "name": name, "section": section, "birth_date": birth_date, "gender": gender, "academic_situation": academic_situation,
+                          "guardian_name": guardian_name, "guardian_relationship": guardian_relationship, "guardian_phone": guardian_phone,
+                          "guardian_alt_phone": guardian_alt_phone, "emergency_contact_name": emergency_contact_name,
+                          "emergency_contact_relationship": emergency_contact_relationship, "emergency_contact_phone": emergency_contact_phone,
+                          "address": address, "health_notes": health_notes, "group_id": group_id, "teacher_id": teacher_id, **extra_fields}
+                columns_sql = ",".join(values)
+                connection.execute(f"INSERT INTO students({columns_sql}) VALUES({','.join('?' for _ in values)})", tuple(values.values()))
                 student_id = connection.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
             connection.execute("DELETE FROM student_classes WHERE student_id=?", (student_id,))
             connection.executemany("INSERT OR IGNORE INTO student_classes(student_id,class_id) VALUES(?,?)", [(student_id, class_id) for class_id in class_ids])
@@ -2919,7 +2951,10 @@ def grades(student_id):
                 with db() as connection:
                     dimensions["attendance"] = attendance_conduct_percent(connection, student_id, partial)
                 for key in CONDUCT_DIMENSION_KEYS:
-                    dimensions[key] = min(10, max(0, float(request.form.get(f"conduct_{key}", "0") or 0)))
+                    raw_value = float(request.form.get(f"conduct_{key}", "0") or 0)
+                    if not math.isfinite(raw_value):
+                        raise ValueError("Valor no finito")
+                    dimensions[key] = min(10, max(0, raw_value))
                 dimensions = {key: round(value) for key, value in dimensions.items()}
                 conduct_score = min(100, round(dimensions["attendance"] * 0.1 + sum(dimensions[key] for key in CONDUCT_DIMENSION_KEYS)))
             except (TypeError, ValueError):
@@ -2943,6 +2978,10 @@ def grades(student_id):
         except (TypeError, ValueError):
             flash("Las notas y la asistencia deben ser números válidos.", "error")
             return redirect(url_for("grades", student_id=student_id, subject_id=selected_subject_id))
+        values = [round(value) for value in values]
+        exam = round(exam)
+        recovery_score = round(recovery_score)
+        attendance = round(attendance)
         limit_reason = request.form.get("limit_reason", "").strip()
         work_max = 10.0
         exam_max = 40.0
@@ -2963,7 +3002,7 @@ def grades(student_id):
         status = request.form.get("status", "En proceso").strip()
         comments = request.form.get("comments", "").strip()
         suggestions = request.form.get("suggestions", "").strip()
-        if any(value < 0 or value > work_max for value in values) or exam < 0 or exam > exam_max or recovery_score < 0 or recovery_score > 40 or attendance < 0 or attendance > 100 or status not in ("En proceso", "Entregado", "Cerrado"):
+        if any(not math.isfinite(value) or value < 0 or value > work_max for value in values) or not math.isfinite(exam) or exam < 0 or exam > exam_max or not math.isfinite(recovery_score) or recovery_score < 0 or recovery_score > 40 or not math.isfinite(attendance) or attendance < 0 or attendance > 100 or status not in ("En proceso", "Entregado", "Cerrado"):
             flash(f"Cada trabajo debe estar entre 0 y {work_max:g}; el examen, entre 0 y {exam_max:g}.", "error")
         elif recovery_type and sum(values) <= 50:
             flash("El rescate o extraordinario requiere un acumulado mayor de 50 puntos.", "error")
@@ -2993,6 +3032,13 @@ def grades(student_id):
         conduct_evaluations = {}
         for row in connection.execute("SELECT * FROM conduct_evaluations WHERE student_id=? ORDER BY partial", (student_id,)).fetchall():
             item = dict(row)
+            # Older/imported records may contain NaN; never expose it to the
+            # browser or use it in totals because JSON/JavaScript propagates it.
+            try:
+                if item.get("quantitative") is not None and not math.isfinite(float(item["quantitative"])):
+                    item["quantitative"] = None
+            except (TypeError, ValueError):
+                item["quantitative"] = None
             try:
                 item["dimensions"] = json.loads(item.get("dimensions") or "{}")
             except (TypeError, ValueError):

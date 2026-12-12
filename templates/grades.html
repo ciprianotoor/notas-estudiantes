@@ -142,7 +142,7 @@ document.querySelectorAll('.conduct-subject-card form').forEach(function(form, i
   function calculateConduct() {
     var total = attendance * 0.1;
     form.querySelectorAll('input[name^="conduct_"]').forEach(function(input) {
-      total += Math.min(10, Math.max(0, Number(input.value || 0)));
+    var value = Number(input.value || 0); total += Number.isFinite(value) ? Math.min(10, Math.max(0, value)) : 0;
     });
     if (finalField) finalField.value = Math.round(total);
   }
@@ -167,4 +167,9 @@ document.querySelectorAll('.partial-card form[method="post"]').forEach(function(
   if (comments && comments.parentElement) comments.parentElement.insertAdjacentElement('afterend', label);
 });
 </script>{% endif %}
+<script>
+document.querySelectorAll('input[type="number"]').forEach(function(input){
+  if (!input.disabled) { input.step = '1'; input.addEventListener('change', function(){ if (input.value !== '') input.value = Math.round(Number(input.value) || 0); }); }
+});
+</script>
 {% endblock %}
