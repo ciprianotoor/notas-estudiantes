@@ -2097,20 +2097,41 @@ def exams_view():
             text = exercises[0] if exercises else ""
             use_subpoints = bool(request.form.get(f"use_subpoints_{index}"))
             exercise_points = []
-            exercise_types = request.form.getlist(f"exercise_type_{index}")
             for value in request.form.getlist(f"exercise_points_{index}"):
                 try:
                     exercise_points.append(max(0, float(value or 0)))
                 except ValueError:
                     exercise_points.append(0)
-            if use_subpoints and exercise_points:
-                points = round(sum(exercise_points), 2)
             kind = clean_choice(request.form.get(f"type_{index}"), ("multiple", "checkbox", "dropdown", "short", "paragraph", "true_false", "complete", "matching", "draw", "translate", "classify", "order", "develop", "insert_image", "grid", "extra"), "multiple")
+            # Cada ejercicio tiene su propio tipo. El tipo del primer
+            # ejercicio también define el tipo principal del ítem para que
+            # las exportaciones existentes sigan funcionando.
+            exercise_types = request.form.getlist(f"exercise_type_{index}")
+            exercise_labels = [x.strip() or "Pregunta" for x in request.form.getlist(f"exercise_labels_{index}")]
+            if exercise_types:
+                kind = clean_choice(exercise_types[0], ("multiple", "checkbox", "dropdown", "short", "paragraph", "true_false", "complete", "matching", "draw", "translate", "classify", "order", "develop", "insert_image", "grid", "extra"), kind)
             try:
                 points = max(0, float(request.form.get(f"points_{index}", "10") or 10))
             except ValueError:
                 points = 10
+            # Cuando el ítem usa subpuntajes, el valor del ítem debe ser la
+            # suma de sus ejercicios. Esto debe ocurrir después de leer el
+            # puntaje general, porque de lo contrario el valor general
+            # sobrescribe silenciosamente la suma.
+            if use_subpoints and exercise_points:
+                points = round(sum(exercise_points), 2)
             options = [x.strip() for x in request.form.get(f"options_{index}", "").splitlines() if x.strip()]
+            exercise_options = [x.strip() for x in request.form.getlist(f"exercise_options_{index}")]
+            exercise_grid_rows = [x.strip() for x in request.form.getlist(f"exercise_grid_rows_{index}")]
+            exercise_grid_cols = [x.strip() for x in request.form.getlist(f"exercise_grid_cols_{index}")]
+            matching_left = [x.strip() for x in request.form.getlist(f"matching_left_{index}")]
+            matching_right = [x.strip() for x in request.form.getlist(f"matching_right_{index}")]
+            if exercise_options:
+                # Compatibilidad con exportaciones actuales: el primer
+                # bloque de opciones sigue disponible como options del ítem.
+                first_options = next((x for x in exercise_options if x), "")
+                if first_options:
+                    options = [x.strip() for x in first_options.splitlines() if x.strip()]
             instruction = request.form.get(f"instruction_{index}", "").strip()
             subquestions = [x.strip() for x in request.form.get(f"subquestions_{index}", "").splitlines() if x.strip()]
             structured = [x.strip() for x in request.form.get(f"structured_{index}", "").splitlines() if x.strip()]
@@ -2133,7 +2154,7 @@ def exams_view():
                         filename = f"exam_{teacher_id}_{uuid.uuid4().hex}{extension}"
                         image.save(os.path.join(UPLOAD_DIR, filename))
                         image_paths.append(filename)
-            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "exercise_types": exercise_types, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
+            questions.append({"number": index, "instruction": instruction, "text": text, "exercises": exercises, "exercise_points": exercise_points, "exercise_types": exercise_types, "exercise_labels": exercise_labels, "exercise_options": exercise_options, "exercise_grid_rows": exercise_grid_rows, "exercise_grid_cols": exercise_grid_cols, "matching_left": matching_left, "matching_right": matching_right, "use_subpoints": use_subpoints, "subquestions": subquestions, "type": kind, "points": points, "options": options, "categories": categories, "image_paths": image_paths, "grid_rows": grid_rows, "grid_cols": grid_cols, "grid_instruction": grid_instruction, "requires_justification": requires_justification})
         total = round(sum(item["points"] for item in questions), 2)
         with db() as connection:
             connection.execute("INSERT INTO exams(teacher_id,title,description,subject,grade,section,partial,exam_date,academic_year,total_points,questions_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (teacher_id, title, request.form.get("description", "").strip(), request.form.get("subject", "").strip(), request.form.get("grade", "").strip(), request.form.get("section", "").strip(), request.form.get("partial", "").strip(), request.form.get("exam_date", "").strip(), request.form.get("academic_year", "").strip(), total, json.dumps(questions, ensure_ascii=False)))
@@ -2223,7 +2244,18 @@ def exam_pdf(exam_id):
         for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
             value = q.get("exercise_points", [])[exercise_index - 1] if q.get("use_subpoints") and exercise_index <= len(q.get("exercise_points", [])) else None
             suffix = f" ({value:g} pts)" if value is not None else ""
-            story.append(Paragraph(escape(f"{exercise_index}. {exercise}{suffix}" if len(q.get("exercises") or []) > 1 else f"{exercise}{suffix}"), styles["Normal"]))
+            label = (q.get("exercise_labels") or ["Pregunta"])[exercise_index - 1] if exercise_index <= len(q.get("exercise_labels") or ["Pregunta"]) else "Pregunta"
+            story.append(Paragraph(escape(f"{exercise_index} {label}: {exercise}{suffix}"), styles["Normal"]))
+            exercise_type = (q.get("exercise_types") or [q.get("type", "short")])[exercise_index - 1] if exercise_index <= len(q.get("exercise_types") or [q.get("type", "short")]) else q.get("type", "short")
+            exercise_option_text = (q.get("exercise_options") or [""])[exercise_index - 1] if exercise_index <= len(q.get("exercise_options") or [""]) else ""
+            if exercise_type in ("multiple", "checkbox", "dropdown") and exercise_option_text:
+                for option_index, option in enumerate(exercise_option_text.splitlines(), 1):
+                    option = option.strip()
+                    if not option:
+                        continue
+                    marker = "☐" if exercise_type == "checkbox" else "○"
+                    letter = chr(64 + option_index) if option_index <= 26 else str(option_index)
+                    story.append(Paragraph(escape(f"{letter}) {marker} {option}"), styles["Normal"]))
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
             if q["type"] == "true_false":
                 story.append(Paragraph(escape(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso"), styles["Normal"]))
@@ -2242,7 +2274,7 @@ def exam_pdf(exam_id):
             table = Table(grid, colWidths=[1 * cm] * q["grid_cols"], rowHeights=[1 * cm] * q["grid_rows"])
             table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.6, colors.grey)]))
             story.append(table)
-        if q["type"] in ("multiple", "checkbox", "dropdown"):
+        if q["type"] in ("multiple", "checkbox", "dropdown") and not q.get("exercise_options"):
             for option_index, option in enumerate(q.get("options", []), 1):
                 marker = "☐" if q["type"] == "checkbox" else "○"
                 letter = chr(64 + option_index) if option_index <= 26 else str(option_index)
@@ -2297,7 +2329,19 @@ def exam_docx(exam_id):
         for exercise_index, exercise in enumerate(q.get("exercises") or [q["text"] or "Pregunta sin texto"], 1):
             value = q.get("exercise_points", [])[exercise_index - 1] if q.get("use_subpoints") and exercise_index <= len(q.get("exercise_points", [])) else None
             suffix = f" ({value:g} pts)" if value is not None else ""
-            document.add_paragraph(f"{exercise_index}. {exercise}{suffix}" if len(q.get("exercises") or []) > 1 else f"{exercise}{suffix}")
+            label = (q.get("exercise_labels") or ["Pregunta"])[exercise_index - 1] if exercise_index <= len(q.get("exercise_labels") or ["Pregunta"]) else "Pregunta"
+            exercise_paragraph = document.add_paragraph()
+            exercise_paragraph.add_run(f"{exercise_index} {label}: ").bold = True
+            exercise_paragraph.add_run(f"{exercise}{suffix}")
+            exercise_type = (q.get("exercise_types") or [q.get("type", "short")])[exercise_index - 1] if exercise_index <= len(q.get("exercise_types") or [q.get("type", "short")]) else q.get("type", "short")
+            exercise_option_text = (q.get("exercise_options") or [""])[exercise_index - 1] if exercise_index <= len(q.get("exercise_options") or [""]) else ""
+            if exercise_type in ("multiple", "checkbox", "dropdown") and exercise_option_text:
+                for option_index, option in enumerate(exercise_option_text.splitlines(), 1):
+                    option = option.strip()
+                    if option:
+                        marker = "☐" if exercise_type == "checkbox" else "○"
+                        letter = chr(64 + option_index) if option_index <= 26 else str(option_index)
+                        document.add_paragraph(f"{letter}) {marker} {option}")
         for sub_index, subquestion in enumerate(q.get("subquestions", []), 1):
             if q["type"] == "true_false":
                 document.add_paragraph(f"{sub_index}. {subquestion}    ☐ Verdadero    ☐ Falso")
@@ -2317,7 +2361,7 @@ def exam_docx(exam_id):
             for row in table.rows:
                 for cell in row.cells:
                     cell.width = Cm(1)
-        if q["type"] in ("multiple", "checkbox", "dropdown"):
+        if q["type"] in ("multiple", "checkbox", "dropdown") and not q.get("exercise_options"):
             for option_index, option in enumerate(q.get("options", []), 1):
                 letter = chr(64 + option_index) if option_index <= 26 else str(option_index)
                 document.add_paragraph(f"{letter}) " + ("☐ " if q["type"] == "checkbox" else "○ ") + option)
