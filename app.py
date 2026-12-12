@@ -35,7 +35,7 @@ SECTION_OPTIONS = ("A", "B", "C", "D", "E", "F", "Libre")
 SHIFT_OPTIONS = ("Matutino", "Vespertino", "Despertino", "Nocturno", "Sabatino", "Dominical")
 
 
-def draw_standard_pdf_header(canvas, doc, school_name, academic_year=None):
+def draw_standard_pdf_header(canvas, doc, school_name=None, academic_year=None):
     """Draw a consistent footer without overlapping report content."""
     canvas.saveState()
     width, height = doc.pagesize
@@ -46,10 +46,7 @@ def draw_standard_pdf_header(canvas, doc, school_name, academic_year=None):
     canvas.setFillColor(colors.HexColor("#26384a"))
     canvas.setFont("Helvetica", 8)
     canvas.drawString(doc.leftMargin, bottom, f"Página {doc.page}")
-    canvas.setFont("Helvetica-Bold", 8)
-    canvas.drawCentredString(width / 2, bottom, str(school_name or "Centro educativo"))
-    canvas.setFont("Helvetica", 8)
-    canvas.drawRightString(width - doc.rightMargin, bottom, f"Año lectivo: {academic_year or datetime.now().year}")
+    canvas.drawRightString(width - doc.rightMargin, bottom, f"Año lectivo: {datetime.now().year}")
     canvas.restoreState()
 LEVEL_OPTIONS = ("Inicial", "Primaria", "Secundaria", "Básica", "Multigrado", "Bachillerato")
 TEACHER_LEVEL_OPTIONS = ("Educación inicial", "Primaria", "Secundaria")
