@@ -1636,6 +1636,7 @@ def index():
 def dashboard_report_pdf():
     teacher_id = session.get("teacher_id")
     requested = request.form.get("report_type", "all")
+    requested_period = request.form.get("period", "annual")
     classes, students = grade_sheet_data(teacher_id)
     formative_tokens = ("conducta", "creciendo en valores", "educacion fisica", "talleres de arte", "dignidad")
     rows = []
@@ -1649,7 +1650,16 @@ def dashboard_report_pdf():
                 if not any(token in name.casefold().replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u") for token in formative_tokens):
                     academic.append((name, sum(values) / len(values)))
         failed = [(name, score) for name, score in academic if score < 60]
-        average = sum(score for _, score in academic) / len(academic) if academic else 0
+        if requested_period in {"1", "2", "3", "4"}:
+            partial_number = int(requested_period)
+            period_scores = []
+            for cls in classes:
+                scores = item["grades"].get(cls["id"], {})
+                if scores.get(partial_number) is not None and not any(token in cls["subject_name"].casefold().replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u") for token in formative_tokens):
+                    period_scores.append(float(scores[partial_number]))
+            average = sum(period_scores) / len(period_scores) if period_scores else 0
+        else:
+            average = sum(score for _, score in academic) / len(academic) if academic else 0
         category = "Excelencia" if not failed and average >= 90 else "Aprobado" if not failed else "Extraordinaria" if len(failed) <= 2 else "No promovido"
         rows.append({"student": item["student"], "average": average, "failed": failed, "category": category})
     filters = {"all": "Todos los estudiantes", "Excelencia": "Excelencias académicas", "Aprobado": "Estudiantes aprobados", "Extraordinaria": "Con derecho a extraordinaria", "No promovido": "Sin derecho / no promovidos"}
@@ -1663,7 +1673,8 @@ def dashboard_report_pdf():
     output = io.BytesIO(); document = SimpleDocTemplate(output, pagesize=landscape(legal), rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=78)
     styles = getSampleStyleSheet(); small = ParagraphStyle("dashboard_report_small", parent=styles["Normal"], fontSize=8, leading=10)
     title = ParagraphStyle("dashboard_report_title", parent=styles["Title"], alignment=TA_CENTER, fontName=PDF_FONT_BOLD, fontSize=16)
-    story = [Paragraph(escape(current.get("school_name") or "Centro educativo"), title), Paragraph("REPORTE DE SITUACIÓN ACADÉMICA", title), Spacer(1, 8), Paragraph(escape(f"Año lectivo: {year_label}"), small), Paragraph(escape(filters[requested]), styles["Heading2"]), Paragraph(escape("Resumen: " + " · ".join(f"{key}: {value}" for key, value in counts.items())), small), Spacer(1, 10)]
+    period_label = {"annual": "Promedio anual", "1": "Parcial I", "2": "Parcial II", "3": "Parcial III", "4": "Parcial IV"}.get(requested_period, "Promedio anual")
+    story = [Paragraph(escape(current.get("school_name") or "Centro educativo"), title), Paragraph("REPORTE DE SITUACIÓN ACADÉMICA", title), Spacer(1, 8), Paragraph(escape(f"Año lectivo: {year_label}"), small), Paragraph(escape(filters[requested] + " · " + period_label), styles["Heading2"]), Paragraph(escape("Resumen: " + " · ".join(f"{key}: {value}" for key, value in counts.items())), small), Spacer(1, 10)]
     with db() as connection:
         group_names = {row["id"]: row["name"] for row in connection.execute("SELECT id,name FROM groups").fetchall()}
         teacher_row = connection.execute("SELECT name FROM teachers WHERE id=?", (teacher_id,)).fetchone()
