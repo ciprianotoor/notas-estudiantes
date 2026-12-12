@@ -5249,7 +5249,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             )
             tutor_signatures_block.hAlign = "CENTER"
             identity = panel([
-                Paragraph("BOLETA ESCOLAR", panel_title),
+                Paragraph("BOLETA ESCOLAR", ParagraphStyle("boleta_title", parent=styles["Title"], alignment=TA_CENTER, fontName=PDF_FONT_BOLD, fontSize=16, leading=18, textColor="#12385b", spaceAfter=6)),
                 Paragraph("INFORMACIÓN GENERAL", panel_center_title),
                 Paragraph(f"Centro educativo: {current['school_name']}", panel_center_style),
                 Paragraph(f"Docente guía: {current['teacher_name']}", panel_center_style),
