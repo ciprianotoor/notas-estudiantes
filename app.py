@@ -2505,16 +2505,112 @@ def print_enrollment(student_id):
             age = str(today.year - born.year - ((today.month, today.day) < (born.month, born.day)))
         except ValueError:
             pass
-    output = io.BytesIO(); document = SimpleDocTemplate(output, pagesize=letter, rightMargin=42, leftMargin=42, topMargin=38, bottomMargin=38)
-    styles = getSampleStyleSheet(); title = ParagraphStyle("enrollment_print_title", parent=styles["Title"], fontName=PDF_FONT_BOLD, fontSize=16, leading=20, alignment=TA_CENTER, textColor=colors.black); sub = ParagraphStyle("enrollment_print_sub", parent=styles["Normal"], fontName=PDF_FONT, fontSize=9, alignment=TA_CENTER, textColor=colors.black); label = ParagraphStyle("enrollment_print_label", parent=styles["Normal"], fontName=PDF_FONT_BOLD, fontSize=8, textColor=colors.black); value = ParagraphStyle("enrollment_print_value", parent=styles["Normal"], fontName=PDF_FONT, fontSize=9, textColor=colors.black)
+    output = io.BytesIO(); document = SimpleDocTemplate(output, pagesize=legal, rightMargin=42, leftMargin=42, topMargin=38, bottomMargin=38)
+    styles = getSampleStyleSheet(); title = ParagraphStyle("enrollment_print_title", parent=styles["Title"], fontName="Courier-Bold", fontSize=16, leading=20, alignment=TA_CENTER, textColor=colors.black); sub = ParagraphStyle("enrollment_print_sub", parent=styles["Normal"], fontName="Courier", fontSize=9, alignment=TA_CENTER, textColor=colors.black); label = ParagraphStyle("enrollment_print_label", parent=styles["Normal"], fontName="Courier-Bold", fontSize=8, textColor=colors.black); value = ParagraphStyle("enrollment_print_value", parent=styles["Normal"], fontName="Courier", fontSize=9, textColor=colors.black)
     def cell(name, val): return [Paragraph(escape(name), label), Paragraph(escape(str(val or "No registrado")), value)]
     story = [Paragraph(escape(settings(teacher_id).get("school_name") or "Centro educativo"), title), Paragraph("FICHA DE MATRÍCULA DEL ESTUDIANTE", title), Spacer(1, 5), Paragraph(escape(f"Año lectivo: {student['academic_year'] or 'No registrado'} · Grupo: {student['group_name'] or 'No registrado'}"), sub), Spacer(1, 14)]
     sections = [("1. Datos del estudiante", [("Código", student["code"]), ("Nombre completo", student["name"]), ("Fecha de nacimiento", student["birth_date"]), ("Edad", f"{age} años"), ("Género", student["gender"]), ("Situación académica", student["academic_situation"])]), ("2. Información familiar", [("Madre, padre o tutor", student["guardian_name"]), ("Parentesco", student["guardian_relationship"]), ("Teléfono principal", student["guardian_phone"]), ("Teléfono alternativo", student["guardian_alt_phone"]), ("Dirección", student["address"])]), ("3. Contacto de emergencia", [("Nombre", student["emergency_contact_name"]), ("Parentesco", student["emergency_contact_relationship"]), ("Teléfono", student["emergency_contact_phone"]), ("Información de salud", student["health_notes"])])]
     for heading, rows in sections:
-        story.extend([Spacer(1, 8), Paragraph(heading, ParagraphStyle("enrollment_section_" + heading[:1], parent=styles["Heading3"], fontName=PDF_FONT_BOLD, alignment=TA_CENTER, textColor=colors.black))]); table = Table([cell(name, val) for name, val in rows], colWidths=[1.8*inch, 5.2*inch]); table.setStyle(TableStyle([("GRID",(0,0),(-1,-1),.4,colors.HexColor("#9aa8b6")),("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eef3f7")),("VALIGN",(0,0),(-1,-1),"TOP"),("PADDING",(0,0),(-1,-1),6)])); story.append(table)
+        story.extend([Spacer(1, 8), Paragraph(heading, ParagraphStyle("enrollment_section_" + heading[:1], parent=styles["Heading3"], fontName="Courier-Bold", alignment=TA_CENTER, textColor=colors.black))]); table = Table([cell(name, val) for name, val in rows], colWidths=[2.2*inch, 7.0*inch]); table.setStyle(TableStyle([("GRID",(0,0),(-1,-1),.4,colors.HexColor("#9aa8b6")),("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eef3f7")),("FONTNAME",(0,0),(-1,-1),"Courier"),("VALIGN",(0,0),(-1,-1),"TOP"),("PADDING",(0,0),(-1,-1),6)])); story.append(table)
     story.extend([Spacer(1, 25), Paragraph("Observaciones: ________________________________________________________________", value), Spacer(1, 35), Table([["______________________________", "______________________________"],["Firma del padre, madre o tutor", "Firma del responsable de matrícula"]], colWidths=[3.5*inch,3.5*inch], style=TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("FONTSIZE",(0,0),(-1,-1),8)]))])
     document.build(story); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"ficha-matricula-{student['code'] or student_id}.pdf")
+
+
+@app.get("/enrollment/<int:student_id>/word")
+@teacher_required
+def word_enrollment(student_id):
+    """Download an editable Word version of an enrollment record."""
+    teacher_id = session.get("teacher_id")
+    with db() as connection:
+        student = connection.execute("""SELECT s.*,g.name AS group_name,g.academic_year FROM students s
+            LEFT JOIN groups g ON g.id=s.group_id WHERE s.id=?""", (student_id,)).fetchone()
+    if not student or not (teacher_is_admin(teacher_id) or teacher_is_director(teacher_id) or teacher_is_secretary(teacher_id) or teacher_can_access_student(student_id, teacher_id)):
+        flash("No tienes permiso para descargar esta matrícula.", "error")
+        return redirect(url_for("enrollment"))
+
+    from docx import Document
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt
+
+    document = Document()
+    section = document.sections[0]
+    section.top_margin = Inches(.55)
+    section.bottom_margin = Inches(.55)
+    section.left_margin = Inches(.65)
+    section.right_margin = Inches(.65)
+    for style in document.styles:
+        if hasattr(style, "font"):
+            style.font.name = "Courier New"
+            style._element.rPr.rFonts.set(qn("w:eastAsia"), "Courier New")
+
+    school_name = settings(teacher_id).get("school_name") or "Centro educativo"
+    heading = document.add_paragraph()
+    heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = heading.add_run(school_name.upper())
+    run.bold = True
+    run.font.size = Pt(16)
+    heading2 = document.add_paragraph()
+    heading2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = heading2.add_run("FICHA DE MATRÍCULA DEL ESTUDIANTE")
+    run.bold = True
+    run.font.size = Pt(14)
+    subtitle = document.add_paragraph(
+        f"Año lectivo: {student['academic_year'] or 'No registrado'} · Grupo: {student['group_name'] or 'No registrado'}"
+    )
+    subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    def add_section(title, rows):
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = paragraph.add_run(title)
+        run.bold = True
+        table = document.add_table(rows=0, cols=2)
+        table.style = "Table Grid"
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for label, value in rows:
+            cells = table.add_row().cells
+            cells[0].text = label
+            cells[1].text = str(value or "No registrado")
+            for cell in cells:
+                for paragraph in cell.paragraphs:
+                    for run in paragraph.runs:
+                        run.font.name = "Courier New"
+                        run._element.rPr.rFonts.set(qn("w:eastAsia"), "Courier New")
+            for run in cells[0].paragraphs[0].runs:
+                run.bold = True
+        document.add_paragraph()
+
+    add_section("1. Datos del estudiante", [
+        ("Código", student["code"]), ("Nombre completo", student["name"]),
+        ("Fecha de nacimiento", student["birth_date"]), ("Género", student["gender"]),
+        ("Situación académica", student["academic_situation"]),
+    ])
+    add_section("2. Información familiar", [
+        ("Madre, padre o tutor", student["guardian_name"]),
+        ("Parentesco", student["guardian_relationship"]),
+        ("Teléfono principal", student["guardian_phone"]),
+        ("Teléfono alternativo", student["guardian_alt_phone"]),
+        ("Dirección", student["address"]),
+    ])
+    add_section("3. Contacto de emergencia y salud", [
+        ("Nombre", student["emergency_contact_name"]),
+        ("Parentesco", student["emergency_contact_relationship"]),
+        ("Teléfono", student["emergency_contact_phone"]),
+        ("Información de salud", student["health_notes"]),
+    ])
+    document.add_paragraph("Observaciones: ________________________________________________________________")
+    document.add_paragraph("\n\n______________________________                 ______________________________")
+    signatures = document.add_paragraph("Firma del padre, madre o tutor                         Firma del responsable de matrícula")
+    signatures.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    output = io.BytesIO()
+    document.save(output)
+    output.seek(0)
+    return send_file(output, mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                     as_attachment=True, download_name=f"ficha-matricula-{student['code'] or student_id}.docx")
 
 
 @app.get("/enrollment")

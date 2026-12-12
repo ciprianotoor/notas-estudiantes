@@ -7,11 +7,12 @@ Requiere Python 3.10+, SQLite y, opcionalmente, Docker Compose. Instalación loc
 ## Lógica de uso
 
 1. Admin mantiene usuarios, catálogo de asignaturas, configuración, tema y reportes.
-2. El Docente guía crea grupo, año, grado, sección y matrícula desde “Grupos y matrículas”.
-3. Las asignaturas activas se aplican automáticamente a los estudiantes.
-4. El docente de materia registra notas en cuatro parciales.
-5. Conducta es una asignatura especial: el Docente guía registra cuantitativa, cualitativa automática, criterios, incidentes y observaciones por parcial.
-6. Director, Secretaría y Admin consultan e imprimen boletas sin editar calificaciones.
+2. El Docente guía crea grupo, año, grado y sección desde “Grupos académicos”.
+3. Desde “Matrícula”, registra el expediente, selecciona el grupo y marca las materias.
+4. Las materias disponibles se muestran según el grupo seleccionado.
+5. El docente de materia registra notas en cuatro parciales.
+6. Conducta es una asignatura especial: el Docente guía registra cuantitativa, cualitativa automática, criterios, incidentes y observaciones por parcial.
+7. Director, Secretaría y Admin consultan e imprimen boletas sin editar calificaciones.
 
 ## Roles y permisos
 
@@ -30,6 +31,10 @@ En la boleta, `CN` significa cuantitativa, `CL` cualitativa, `SC` sin calificaci
 Conducta conserva cuantitativa, cualitativa, criterios, incidentes y observaciones por parcial. Los criterios orientativos son relaciones interpersonales, responsabilidad individual y compartida, participación extracurricular, solidaridad y colaboración, asistencia y puntualidad, orden y aseo.
 
 ## Bajas, consulta e impresión
+
+En “Matrícula”, “Grupos disponibles” permanece visible al inicio. “Últimas matrículas” muestra los expedientes recientes con “Actualizar”, “PDF” y “Word”. El botón “Nueva matrícula” abre o cierra el formulario.
+
+PDF y Word generan la ficha en formato Legal vertical, con Courier New, datos personales, familiares, emergencia, salud, observaciones y espacios para firmas. Si se usa el mismo código, se actualiza el expediente y se conservan sus notas históricas.
 
 La baja conserva notas y expediente. Desde “Dados de baja” se puede restablecer matrícula, exportar CSV, imprimir o eliminar definitivamente; esto último solo Admin/Dirección y con confirmación. Al imprimir una boleta individual o en lote puedes elegir clases y parciales, además de incluir u ocultar Conducta y seleccionar qué datos mostrar: cuantitativa, cualitativa, criterios utilizados, incidentes y observaciones. En “Imprimir notas” se pueden filtrar y seleccionar varios estudiantes; cada uno sale en su propia página del PDF. Las boletas individuales se descargan con nombre y grado, por ejemplo `boletin-Nombre_Estudiante-9no.pdf`; la versión plegable añade `-a4-plegable`.
 
