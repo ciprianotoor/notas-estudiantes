@@ -2085,6 +2085,7 @@ def delete_assignment(teacher_id, subject_id):
 @app.route("/exams", methods=["GET", "POST"])
 @teacher_required
 def exams_view():
+    return "El módulo de exámenes está deshabilitado.", 404
     teacher_id = session.get("teacher_id")
     if request.method == "POST":
         title = request.form.get("title", "").strip()
@@ -2179,6 +2180,7 @@ def exams_view():
 @app.get("/exams/<int:exam_id>")
 @teacher_required
 def exam_detail(exam_id):
+    return "El módulo de exámenes está deshabilitado.", 404
     with db() as connection:
         exam = connection.execute("SELECT * FROM exams WHERE id=? AND teacher_id=?", (exam_id, session.get("teacher_id"))).fetchone()
         teacher_profile = connection.execute("SELECT teaching_level,academic_year FROM teachers WHERE id=?", (session.get("teacher_id"),)).fetchone()
@@ -2191,6 +2193,7 @@ def exam_detail(exam_id):
 @app.get("/exam-image/<filename>")
 @teacher_required
 def exam_image(filename):
+    return "", 404
     safe_name = os.path.basename(filename)
     path = os.path.join(UPLOAD_DIR, safe_name)
     if not safe_name.startswith("exam_") or not os.path.isfile(path):
@@ -2199,6 +2202,7 @@ def exam_image(filename):
 
 
 def _get_exam_for_export(exam_id):
+    return None, None
     with db() as connection:
         exam = connection.execute("SELECT * FROM exams WHERE id=? AND teacher_id=?", (exam_id, session.get("teacher_id"))).fetchone()
     if not exam:
