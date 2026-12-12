@@ -5251,9 +5251,9 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             identity = panel([
                 Paragraph("BOLETA ESCOLAR", panel_title),
                 Paragraph("INFORMACIÓN GENERAL", panel_center_title),
-                Paragraph(f"Centro educativo: {current['school_name']}", panel_style),
-                Paragraph(f"Docente guía: {current['teacher_name']}", panel_style),
-                Paragraph(f"Estudiante: {student['name']}", panel_style),
+                Paragraph(f"Centro educativo: {current['school_name']}", panel_center_style),
+                Paragraph(f"Docente guía: {current['teacher_name']}", panel_center_style),
+                Paragraph(f"Estudiante: {student['name']}", panel_center_style),
                 Paragraph(f"Código: {student['code']} · Grupo: {student['group_name'] or current['group_name']}", panel_center_style),
                 Paragraph(f"Grado: {student['group_grade'] or 'NR'} · Sección: {student['group_section'] or 'NR'}", panel_center_style),
                 Paragraph("Turno: NR · Departamento: NR", panel_center_style),
