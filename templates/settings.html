@@ -11,11 +11,12 @@
     <label>Nueva contraseña<input name="password" type="password" placeholder="Dejar vacío para conservarla"></label>
     <label>Tema para todos<select name="theme"><option value="light" {% if current.theme != 'dark' %}selected{% endif %}>Claro</option><option value="dark" {% if current.theme == 'dark' %}selected{% endif %}>Oscuro</option></select></label>
     <label style="grid-column:1/-1">Criterios evaluativos<textarea name="evaluation_criteria" placeholder="Ejemplo: puntualidad, presentación, procedimiento, participación...">{{ current.evaluation_criteria }}</textarea></label>
-    <label>Logo del colegio (PNG o JPG)<input name="logo" type="file" accept="image/png,image/jpeg"></label>
+    <label>Logo del colegio (PNG o JPG, fondo transparente recomendado)<input name="logo" type="file" accept="image/png,image/jpeg"></label>
     <label>&nbsp;<button class="warning">Guardar configuración</button></label>
   </form>
   {% if current.logo_filename %}
   <p><img src="{{ url_for('school_logo') }}" alt="Logo actual" style="max-height:100px;max-width:220px"></p>
+  <p class="muted">El logo se conserva como <strong>{{ current.logo_filename }}</strong> en <strong>data/uploads/</strong> y se reutiliza en los informes.</p>
   {% endif %}
   {% if current.teacher_name == 'Docente' %}
   <p class="muted">La contraseña inicial es <strong>docente123</strong>. Cámbiala antes de compartir el sistema.</p>

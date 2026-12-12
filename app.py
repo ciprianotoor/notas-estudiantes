@@ -5022,7 +5022,6 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 subject_id: data for subject_id, data in partials_by_subject.items()
                 if subject_id in selected_subject_ids
             }
-        if logo_path and os.path.isfile(logo_path): story.append(PDFImage(logo_path, width=.65*inch, height=.65*inch))
         report_subject_ids = (
             selected_subject_ids if selected_subject_ids is not None
             else set(subject_names) | set(partials_by_subject)
@@ -5212,7 +5211,12 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=5.2, leading=6)
             def panel(items):
                 return [Spacer(1, 5), *items, Spacer(1, 5)]
-            cover = panel([
+            cover_items = []
+            if logo_path and os.path.isfile(logo_path):
+                cover_logo = PDFImage(logo_path, width=.85*inch, height=.85*inch, kind="proportional")
+                cover_logo.hAlign = "CENTER"
+                cover_items.extend([cover_logo, Spacer(1, 8)])
+            cover_items.extend([
                 Paragraph(current["school_name"], styles["Title"]),
                 Spacer(1, 20), Paragraph("BOLETÍN DE EVALUACIÓN", panel_title),
                 Paragraph("Documento académico anual", panel_center_style), Spacer(1, 20),
@@ -5221,6 +5225,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 Paragraph(f"Grupo: {student['group_name'] or current['group_name']}", panel_center_style),
                 Spacer(1, 24), Paragraph("Año lectivo: " + str(student["group_year"] or datetime.now().year), panel_center_style),
             ])
+            cover = panel(cover_items)
             panel_content_width = available_width / 2 - 32
             tutor_signatures = Table([
                 [Paragraph("CORTE", signature_header_style), Paragraph("DOCENTE GUÍA", signature_header_style), Paragraph("PADRE, MADRE O TUTOR", signature_header_style), Paragraph("ESTUDIANTE", signature_header_style)],
