@@ -14,7 +14,7 @@ from openpyxl import Workbook, load_workbook
 from reportlab.lib.pagesizes import A4, landscape, letter, legal
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.units import cm, inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -2588,7 +2588,16 @@ def print_enrollment(student_id):
     sections = [("1. Datos del estudiante", [("Código", student["code"]), ("Nombre completo", student["name"]), ("Fecha de nacimiento", student["birth_date"]), ("Edad", f"{age} años"), ("Género", student["gender"]), ("Situación académica", student["academic_situation"])]), ("2. Información familiar", [("Madre, padre o tutor", student["guardian_name"]), ("Parentesco", student["guardian_relationship"]), ("Teléfono principal", student["guardian_phone"]), ("Teléfono alternativo", student["guardian_alt_phone"]), ("Dirección", student["address"])]), ("3. Contacto de emergencia", [("Nombre", student["emergency_contact_name"]), ("Parentesco", student["emergency_contact_relationship"]), ("Teléfono", student["emergency_contact_phone"]), ("Información de salud", student["health_notes"])])]
     for heading, rows in sections:
         story.extend([Spacer(1, 8), Paragraph(heading, ParagraphStyle("enrollment_section_" + heading[:1], parent=styles["Heading3"], fontName="Courier-Bold", alignment=TA_CENTER, textColor=colors.black))]); table = Table([cell(name, val) for name, val in rows], colWidths=[1.8*inch, 5.2*inch], repeatRows=0); table.setStyle(TableStyle([("GRID",(0,0),(-1,-1),.4,colors.HexColor("#9aa8b6")),("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eef3f7")),("FONTNAME",(0,0),(-1,-1),"Courier"),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),6),("RIGHTPADDING",(0,0),(-1,-1),6),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5)])); story.append(table)
-    story.extend([Spacer(1, 25), Paragraph("Observaciones: ________________________________________________________________", value), Spacer(1, 35), Table([["______________________________", "______________________________"],["Firma del padre, madre o tutor", "Firma del responsable de matrícula"]], colWidths=[3.5*inch,3.5*inch], style=TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("FONTSIZE",(0,0),(-1,-1),8)]))])
+    observations_box = Table([[Paragraph("Observaciones", label)]], colWidths=[7.0*inch], rowHeights=[.8*inch])
+    observations_box.setStyle(TableStyle([
+        ("BOX", (0,0), (-1,-1), .6, colors.HexColor("#9aa8b6")),
+        ("VALIGN", (0,0), (-1,-1), "TOP"),
+        ("LEFTPADDING", (0,0), (-1,-1), 8),
+        ("RIGHTPADDING", (0,0), (-1,-1), 8),
+        ("TOPPADDING", (0,0), (-1,-1), 8),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 8),
+    ]))
+    story.extend([Spacer(1, 18), observations_box, Spacer(1, 24), Table([["______________________________", "______________________________"],["Firma del padre, madre o tutor", "Firma del responsable de matrícula"]], colWidths=[3.5*inch,3.5*inch], style=TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("FONTSIZE",(0,0),(-1,-1),8)]))])
     def enrollment_page(canvas, doc):
         draw_standard_pdf_header(canvas, doc, settings(teacher_id).get("school_name") or "Centro educativo", student["academic_year"] or datetime.now().year)
     document.build(story, onFirstPage=enrollment_page, onLaterPages=enrollment_page); output.seek(0)
@@ -2679,7 +2688,9 @@ def word_enrollment(student_id):
         ("Teléfono", student["emergency_contact_phone"]),
         ("Información de salud", student["health_notes"]),
     ])
-    document.add_paragraph("Observaciones: ________________________________________________________________")
+    observations = document.add_paragraph("Observaciones:")
+    observations.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    document.add_paragraph("\n")
     document.add_paragraph("\n\n______________________________                 ______________________________")
     signatures = document.add_paragraph("Firma del padre, madre o tutor                         Firma del responsable de matrícula")
     signatures.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -4793,7 +4804,16 @@ def promotion_report_pdf():
     withdrawn_table = Table(withdrawn_data, colWidths=[.4*inch, 2.8*inch, 1.2*inch, 1.3*inch, 3.5*inch], repeatRows=1)
     withdrawn_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#d9eaf7"), ("GRID", (0, 0), (-1, -1), .35, colors.grey), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
     story.append(withdrawn_table)
-    story.extend([Spacer(1, 20), Paragraph("Observaciones: ________________________________________________________________________________________________", small), Spacer(1, 28)])
+    promotion_observations = Table([[Paragraph("Observaciones", small)]], colWidths=[7.6*inch], rowHeights=[.65*inch])
+    promotion_observations.setStyle(TableStyle([
+        ("BOX", (0,0), (-1,-1), .6, colors.HexColor("#9aa8b6")),
+        ("VALIGN", (0,0), (-1,-1), "TOP"),
+        ("LEFTPADDING", (0,0), (-1,-1), 8),
+        ("RIGHTPADDING", (0,0), (-1,-1), 8),
+        ("TOPPADDING", (0,0), (-1,-1), 8),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 8),
+    ]))
+    story.extend([Spacer(1, 16), promotion_observations, Spacer(1, 24)])
     signature_data = [["________________________________", "________________________________"], ["Firma del docente", "Sello de Dirección"]]
     signature_table = Table(signature_data, colWidths=[3.8*inch, 3.8*inch], hAlign="CENTER")
     signature_table.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, 0), 4)]))
@@ -5234,10 +5254,10 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
         maximum_total = selected_grade_count * 100
         average_text = f"{selected_total / selected_grade_count:.0f} / 100" if selected_grade_count else "SC"
         if final_format:
-            panel_style = ParagraphStyle("panel", parent=styles["Normal"], fontSize=8, leading=10, alignment=TA_JUSTIFY, textColor="#26384a")
+            panel_style = ParagraphStyle("panel", parent=styles["Normal"], fontSize=8, leading=10, alignment=TA_LEFT, textColor="#26384a")
             panel_title = ParagraphStyle("panel_title", parent=styles["Heading2"], fontSize=11, leading=13, alignment=TA_CENTER, textColor="#12385b", spaceAfter=6)
             panel_center_title = panel_title
-            panel_small = ParagraphStyle("panel_small", parent=panel_style, fontSize=7, leading=8.5, alignment=TA_JUSTIFY)
+            panel_small = ParagraphStyle("panel_small", parent=panel_style, fontSize=7, leading=8.5, alignment=TA_LEFT)
             panel_center_style = ParagraphStyle("panel_center", parent=panel_style, alignment=TA_CENTER)
             signature_header_style = ParagraphStyle("signature_header", parent=header_cell_style, fontSize=5.2, leading=6)
             def panel(items):
