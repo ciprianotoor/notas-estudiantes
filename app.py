@@ -36,20 +36,20 @@ SHIFT_OPTIONS = ("Matutino", "Vespertino", "Despertino", "Nocturno", "Sabatino",
 
 
 def draw_standard_pdf_header(canvas, doc, school_name, academic_year=None):
-    """Draw a consistent document header without overlapping report content."""
+    """Draw a consistent footer without overlapping report content."""
     canvas.saveState()
     width, height = doc.pagesize
-    top = height - 14
+    bottom = 7
     canvas.setStrokeColor(colors.HexColor("#c4ced9"))
     canvas.setLineWidth(.4)
-    canvas.line(doc.leftMargin, top - 5, width - doc.rightMargin, top - 5)
+    canvas.line(doc.leftMargin, bottom + 8, width - doc.rightMargin, bottom + 8)
     canvas.setFillColor(colors.HexColor("#26384a"))
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(doc.leftMargin, top - 1, f"Página {doc.page}")
+    canvas.drawString(doc.leftMargin, bottom, f"Página {doc.page}")
     canvas.setFont("Helvetica-Bold", 8)
-    canvas.drawCentredString(width / 2, top - 1, str(school_name or "Centro educativo"))
+    canvas.drawCentredString(width / 2, bottom, str(school_name or "Centro educativo"))
     canvas.setFont("Helvetica", 8)
-    canvas.drawRightString(width - doc.rightMargin, top - 1, f"Año lectivo: {academic_year or datetime.now().year}")
+    canvas.drawRightString(width - doc.rightMargin, bottom, f"Año lectivo: {academic_year or datetime.now().year}")
     canvas.restoreState()
 LEVEL_OPTIONS = ("Inicial", "Primaria", "Secundaria", "Básica", "Multigrado", "Bachillerato")
 TEACHER_LEVEL_OPTIONS = ("Educación inicial", "Primaria", "Secundaria")
@@ -5411,11 +5411,6 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
         canvas.setStrokeColorRGB(.08, .21, .38)
         canvas.setLineWidth(2)
         canvas.line(document.leftMargin, page_size[1] - 20, page_size[0] - document.rightMargin, page_size[1] - 20)
-        canvas.setFont(PDF_FONT_BOLD, 6.5)
-        canvas.setFillColorRGB(.18, .25, .35)
-        side = "CARA EXTERIOR" if doc.page % 2 else "CARA INTERIOR"
-        canvas.drawString(document.leftMargin, 9, f"{side} · BOLETÍN DE EVALUACIÓN")
-        canvas.drawRightString(page_size[0] - document.rightMargin, 9, "Doblar al centro")
         canvas.restoreState()
     if final_format:
         document.build(story, onFirstPage=booklet_page, onLaterPages=booklet_page)
