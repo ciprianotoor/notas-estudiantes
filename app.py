@@ -5224,7 +5224,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
             tutor_signatures = Table([
                 [Paragraph("CORTE", signature_header_style), Paragraph("DOCENTE GUÍA", signature_header_style), Paragraph("PADRE, MADRE O TUTOR", signature_header_style), Paragraph("ESTUDIANTE", signature_header_style)],
                 *[[Paragraph(partial_name(partial), panel_small), Paragraph("", centered_cell_style), Paragraph("", centered_cell_style), Paragraph("", centered_cell_style)] for partial in PARTIALS],
-            ], colWidths=[.75 * inch, 1.2 * inch, 2.0 * inch, 1.17 * inch], rowHeights=[28, 34, 34, 34, 34])
+            ], colWidths=[.75 * inch, 1.45 * inch, 1.45 * inch, 1.45 * inch], rowHeights=[28, 34, 34, 34, 34])
             tutor_signatures.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), "#17365d"), ("TEXTCOLOR", (0, 0), (-1, 0), "white"),
                 ("GRID", (0, 0), (-1, -1), .45, "#aebdcd"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
