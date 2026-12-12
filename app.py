@@ -5216,9 +5216,19 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 Spacer(1, 8),
             ]
             if logo_path and os.path.isfile(logo_path):
-                cover_logo = PDFImage(logo_path, width=.85*inch, height=.85*inch, kind="proportional")
+                cover_logo = PDFImage(logo_path, width=.70*inch, height=.70*inch, kind="proportional")
                 cover_logo.hAlign = "CENTER"
-                cover_items.extend([cover_logo, Spacer(1, 8)])
+                logo_box = Table([[cover_logo]], colWidths=[available_width / 2 - 32], rowHeights=[.78*inch])
+                logo_box.setStyle(TableStyle([
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]))
+                logo_box.hAlign = "CENTER"
+                cover_items.extend([logo_box, Spacer(1, 6)])
             cover_items.extend([
                 Spacer(1, 20), Paragraph("BOLETÍN DE EVALUACIÓN", panel_title),
                 Paragraph("Documento académico anual", panel_center_style), Spacer(1, 20),
