@@ -33,6 +33,24 @@ PARTIALS = range(1, 5)
 GRADE_OPTIONS = ("Educación inicial", "1ro", "2do", "3ro", "4to", "5to", "6to", "7mo", "8vo", "9no", "10mo", "11mo", "12mo")
 SECTION_OPTIONS = ("A", "B", "C", "D", "E", "F", "Libre")
 SHIFT_OPTIONS = ("Matutino", "Vespertino", "Despertino", "Nocturno", "Sabatino", "Dominical")
+
+
+def draw_standard_pdf_header(canvas, doc, school_name, academic_year=None):
+    """Draw a consistent document header without overlapping report content."""
+    canvas.saveState()
+    width, height = doc.pagesize
+    top = height - 14
+    canvas.setStrokeColor(colors.HexColor("#c4ced9"))
+    canvas.setLineWidth(.4)
+    canvas.line(doc.leftMargin, top - 5, width - doc.rightMargin, top - 5)
+    canvas.setFillColor(colors.HexColor("#26384a"))
+    canvas.setFont("Helvetica", 8)
+    canvas.drawString(doc.leftMargin, top - 1, f"Página {doc.page}")
+    canvas.setFont("Helvetica-Bold", 8)
+    canvas.drawCentredString(width / 2, top - 1, str(school_name or "Centro educativo"))
+    canvas.setFont("Helvetica", 8)
+    canvas.drawRightString(width - doc.rightMargin, top - 1, f"Año lectivo: {academic_year or datetime.now().year}")
+    canvas.restoreState()
 LEVEL_OPTIONS = ("Inicial", "Primaria", "Secundaria", "Básica", "Multigrado", "Bachillerato")
 TEACHER_LEVEL_OPTIONS = ("Educación inicial", "Primaria", "Secundaria")
 
@@ -1689,6 +1707,7 @@ def dashboard_report_pdf():
     story.append(table); story.append(Spacer(1, 10)); story.append(Paragraph("Criterio aplicado: promedio anual por materia; Conducta y componentes formativos no cuentan como materias aplazadas. Una o dos materias académicas permiten evaluación extraordinaria; más de dos corresponden a no promoción, conforme a la normativa aplicable y a la configuración del centro.", small))
     def report_footer(canvas, doc):
         canvas.saveState(); width, _ = landscape(legal); y = 32
+        draw_standard_pdf_header(canvas, doc, current.get("school_name") or "Centro educativo", year_label)
         canvas.setStrokeColor(colors.HexColor("#9aa8b6")); canvas.setLineWidth(.6)
         block_width = 510
         block_start = (width - block_width) / 2
@@ -1698,7 +1717,7 @@ def dashboard_report_pdf():
         canvas.line(block_start, y, block_start + 170, y); canvas.setFont("Helvetica", 7); canvas.drawCentredString(first_center, y - 10, "SELLO DE DIRECCIÓN")
         canvas.line(block_start + 170, y, block_start + 340, y); canvas.drawCentredString(second_center, y - 10, f"Firma docente guía: {guide_name}")
         canvas.line(block_start + 340, y, block_start + 510, y); canvas.drawCentredString(third_center, y - 10, "Firma de Dirección")
-        canvas.setFillColor(colors.HexColor("#667085")); canvas.drawRightString(width - 28, 16, f"Página {doc.page}"); canvas.restoreState()
+        canvas.restoreState()
     document.build(story, onFirstPage=report_footer, onLaterPages=report_footer); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name="reporte-situacion-academica.pdf")
 
@@ -2369,7 +2388,9 @@ def exam_pdf(exam_id):
         else:
             story.append(Paragraph(escape(f"Tipo de respuesta: {labels.get(q['type'], 'Respuesta')}  ________________________________________________"), styles["Normal"]))
         story.append(Spacer(1, 12))
-    doc.build(story)
+    def exam_page(canvas, page_doc):
+        draw_standard_pdf_header(canvas, page_doc, school_name, teacher.get("academic_year") or datetime.now().year)
+    doc.build(story, onFirstPage=exam_page, onLaterPages=exam_page)
     buffer.seek(0)
     return send_file(buffer, as_attachment=True, download_name=f"examen-{exam_id}.pdf", mimetype="application/pdf")
 
@@ -2568,7 +2589,9 @@ def print_enrollment(student_id):
     for heading, rows in sections:
         story.extend([Spacer(1, 8), Paragraph(heading, ParagraphStyle("enrollment_section_" + heading[:1], parent=styles["Heading3"], fontName="Courier-Bold", alignment=TA_CENTER, textColor=colors.black))]); table = Table([cell(name, val) for name, val in rows], colWidths=[1.8*inch, 5.2*inch], repeatRows=0); table.setStyle(TableStyle([("GRID",(0,0),(-1,-1),.4,colors.HexColor("#9aa8b6")),("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eef3f7")),("FONTNAME",(0,0),(-1,-1),"Courier"),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),6),("RIGHTPADDING",(0,0),(-1,-1),6),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5)])); story.append(table)
     story.extend([Spacer(1, 25), Paragraph("Observaciones: ________________________________________________________________", value), Spacer(1, 35), Table([["______________________________", "______________________________"],["Firma del padre, madre o tutor", "Firma del responsable de matrícula"]], colWidths=[3.5*inch,3.5*inch], style=TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("FONTSIZE",(0,0),(-1,-1),8)]))])
-    document.build(story); output.seek(0)
+    def enrollment_page(canvas, doc):
+        draw_standard_pdf_header(canvas, doc, settings(teacher_id).get("school_name") or "Centro educativo", student["academic_year"] or datetime.now().year)
+    document.build(story, onFirstPage=enrollment_page, onLaterPages=enrollment_page); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"ficha-matricula-{student['code'] or student_id}.pdf")
 
 
@@ -4278,7 +4301,9 @@ def make_certificate_pdf(student_id, subject_ids, selected_partials, include_ave
     signature_style = [("VALIGN", (0,0), (-1,-1), "MIDDLE"), ("TOPPADDING", (0,0), (-1,-1), 3), ("BOTTOMPADDING", (0,0), (-1,-1), 3)]
     signatures.setStyle(TableStyle(signature_style))
     story.append(signatures)
-    doc.build(story)
+    def certificate_page(canvas, page_doc):
+        draw_standard_pdf_header(canvas, page_doc, current.get("school_name") or "Centro educativo", student["group_year"] or current.get("academic_year") or datetime.now().year)
+    doc.build(story, onFirstPage=certificate_page, onLaterPages=certificate_page)
     buffer.seek(0)
     filename = secure_filename(f"constancia-{student['name']}-{student['group_grade'] or 'grado'}.pdf")
     return send_file(buffer, mimetype="application/pdf", as_attachment=True, download_name=filename)
@@ -4380,7 +4405,9 @@ def conduct_report_pdf(student_id):
               Table([["____________________________", "____________________________", "____________________________"],
                      ["Docente guía", "Padre/madre/tutor", "Estudiante"]], colWidths=[170, 170, 170], style=TableStyle([("ALIGN", (0,0), (-1,-1), "CENTER"), ("FONTSIZE", (0,0), (-1,-1), 8)])),
               Spacer(1, 10), Paragraph("La evaluación se utiliza para acompañar el desarrollo integral del estudiante, orientar la mejora y documentar evidencias del proceso.", small)]
-    document.build(story)
+    def conduct_page(canvas, page_doc):
+        draw_standard_pdf_header(canvas, page_doc, school.get("school_name") or "Centro educativo", school.get("academic_year") or datetime.now().year)
+    document.build(story, onFirstPage=conduct_page, onLaterPages=conduct_page)
     output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"conducta-{secure_filename(student['name'])}.pdf")
 
@@ -4607,13 +4634,15 @@ def grade_sheet_pdf():
         story.append(table)
     def sheet_footer(canvas, doc):
         canvas.saveState(); y = 24
+        sheet_academic_year = (group_info["academic_year"] if group_info else None) or (teacher_info["academic_year"] if teacher_info else None) or current.get("academic_year") or datetime.now().year
+        draw_standard_pdf_header(canvas, doc, current.get("school_name") or "Centro educativo", sheet_academic_year)
         canvas.setStrokeColor(colors.HexColor("#9aa8b6")); canvas.setLineWidth(.6)
         block_width = 510
         block_start = (page[0] - block_width) / 2
         canvas.setLineWidth(.6); canvas.line(block_start, y, block_start + 170, y); canvas.setFont("Helvetica", 7); canvas.drawCentredString(block_start + 85, y - 10, "Sello de Dirección")
         canvas.line(block_start + 170, y, block_start + 340, y); canvas.drawCentredString(block_start + 255, y - 9, f"Firma docente guía: {teacher_info['name'] if teacher_info else 'Docente guía'}")
         canvas.line(block_start + 340, y, block_start + 510, y); canvas.drawCentredString(block_start + 425, y - 9, "Firma de Dirección")
-        canvas.setFillColor(colors.HexColor("#667085")); canvas.drawRightString(page[0] - 18, 10, f"Página {doc.page}"); canvas.restoreState()
+        canvas.restoreState()
     document.build(story, onFirstPage=sheet_footer, onLaterPages=sheet_footer); output.seek(0)
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name="sabana-de-notas.pdf")
 
@@ -4769,7 +4798,9 @@ def promotion_report_pdf():
     signature_table = Table(signature_data, colWidths=[3.8*inch, 3.8*inch], hAlign="CENTER")
     signature_table.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, 0), 4)]))
     story.append(signature_table)
-    document.build(story); output.seek(0)
+    def promotion_page(canvas, page_doc):
+        draw_standard_pdf_header(canvas, page_doc, current.get("school_name") or "Centro educativo", group["academic_year"] if group else (current.get("academic_year") or datetime.now().year))
+    document.build(story, onFirstPage=promotion_page, onLaterPages=promotion_page); output.seek(0)
     filename = f"estadistica-parcial-{report_partial}.pdf" if report_partial else "estadistica-anual-resultados.pdf"
     return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=filename)
 
@@ -5367,6 +5398,7 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
                 story += [Paragraph("Notas extraordinarias registradas", styles["Heading3"]), extraordinary_table, Spacer(1, 10)]
             story += [Paragraph(f"Promedio de los parciales seleccionados: {average_text}", styles["Normal"]), Paragraph(f"Criterios evaluativos: {current['evaluation_criteria'] or 'No registrados'}", styles["Normal"]), Spacer(1, 6), Paragraph("Reglas de evaluación", styles["Heading3"]), Paragraph(rules, styles["Normal"]), Spacer(1, 28), Paragraph("______________________________                         ______________________________", center_style), Paragraph("Firma del docente                                                        Firma del estudiante/tutor", center_style)]
     def booklet_page(canvas, doc):
+        draw_standard_pdf_header(canvas, doc, fallback_settings.get("school_name") or "Centro educativo", fallback_settings.get("academic_year") or datetime.now().year)
         if not final_format:
             return
         canvas.saveState()
@@ -5383,12 +5415,12 @@ def make_pdf(student_ids, selected_partials, selected_class_ids=None, conduct_op
         canvas.setFillColorRGB(.18, .25, .35)
         side = "CARA EXTERIOR" if doc.page % 2 else "CARA INTERIOR"
         canvas.drawString(document.leftMargin, 9, f"{side} · BOLETÍN DE EVALUACIÓN")
-        canvas.drawRightString(page_size[0] - document.rightMargin, 9, f"Página {doc.page} · Doblar al centro")
+        canvas.drawRightString(page_size[0] - document.rightMargin, 9, "Doblar al centro")
         canvas.restoreState()
     if final_format:
         document.build(story, onFirstPage=booklet_page, onLaterPages=booklet_page)
     else:
-        document.build(story)
+        document.build(story, onFirstPage=booklet_page, onLaterPages=booklet_page)
     output.seek(0)
     if len(students) == 1:
         student = students[0]
