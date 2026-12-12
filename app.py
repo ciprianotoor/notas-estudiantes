@@ -1619,9 +1619,9 @@ def index():
                         subject_scores.append(average)
                         failed += int(average < 60)
                 general = sum(subject_scores) / len(subject_scores) if subject_scores else 0
-                category = 0 if failed == 0 and general > 95 else 1 if failed == 0 else 2 if failed <= 2 else 3
+                category = 0 if failed == 0 and general >= 90 else 1 if failed == 0 else 2 if failed <= 2 else 3
                 dashboard_stats["counts"][category] += 1
-                dashboard_stats["students"].append({"id": student["id"], "name": student["name"], "category": dashboard_stats["labels"][category], "average": round(general, 2), "failed": failed, "partial_averages": [round(sum(student_partial_values[p]) / len(student_partial_values[p]), 2) if student_partial_values[p] else 0 for p in range(1, 5)], "subjects": [{"name": next((r["subject_name"] for r in grade_rows if r["student_id"] == student["id"] and r["subject_id"] == sid), "Materia"), "partials": [round(score, 2) for score in scores], "average": round(sum(scores) / len(scores), 2)} for sid, scores in by_student.get(student["id"], {}).items()]})
+                dashboard_stats["students"].append({"id": student["id"], "name": student["name"], "code": student["code"] or "—", "category": dashboard_stats["labels"][category], "average": round(general, 2), "failed": failed, "partial_averages": [round(sum(student_partial_values[p]) / len(student_partial_values[p]), 2) if student_partial_values[p] else 0 for p in range(1, 5)], "subjects": [{"name": next((r["subject_name"] for r in grade_rows if r["student_id"] == student["id"] and r["subject_id"] == sid), "Materia"), "partials": [round(score, 2) for score in scores], "average": round(sum(scores) / len(scores), 2)} for sid, scores in by_student.get(student["id"], {}).items()]})
             dashboard_stats["partial_averages"] = [round(sum(values) / len(values), 2) if values else 0 for values in by_partial.values()]
             dashboard_stats["subject_averages"] = [{"name": name, "average": round(sum(values) / len(values), 2)} for name, values in sorted(by_subject.items())]
     return render_template("dashboard.html", students=students, summaries=summaries,
@@ -1650,7 +1650,7 @@ def dashboard_report_pdf():
                     academic.append((name, sum(values) / len(values)))
         failed = [(name, score) for name, score in academic if score < 60]
         average = sum(score for _, score in academic) / len(academic) if academic else 0
-        category = "Excelencia" if not failed and average > 95 else "Aprobado" if not failed else "Extraordinaria" if len(failed) <= 2 else "No promovido"
+        category = "Excelencia" if not failed and average >= 90 else "Aprobado" if not failed else "Extraordinaria" if len(failed) <= 2 else "No promovido"
         rows.append({"student": item["student"], "average": average, "failed": failed, "category": category})
     filters = {"all": "Todos los estudiantes", "Excelencia": "Excelencias académicas", "Aprobado": "Estudiantes aprobados", "Extraordinaria": "Con derecho a extraordinaria", "No promovido": "Sin derecho / no promovidos"}
     if requested not in filters: requested = "all"
