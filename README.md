@@ -209,3 +209,42 @@ disponible, clona o actualiza el proyecto y conserva la carpeta `data`.
 Para usar la aplicación desde otros equipos de la red, cambia el host del
 lanzador a `0.0.0.0`, permite el puerto 5000 en el Firewall de Windows y
 accede con `http://IP_DEL_EQUIPO:5000`.
+# Ejecutar en Termux
+
+En Termux, después de clonar el proyecto, instala las dependencias nativas y Python:
+
+```bash
+pkg update -y
+pkg install -y python git python-lxml python-pillow
+cd ~/notas-estudiantes
+python -m pip install --user --no-deps Flask==3.1.1 reportlab==4.4.2 python-docx==1.1.2 openpyxl==3.1.5
+python -m pip install --user blinker click itsdangerous jinja2 markupsafe werkzeug charset-normalizer
+mkdir -p data/uploads
+```
+
+Carga los alias y arranca Notas:
+
+```bash
+source termux/notas-aliases.sh
+notas
+```
+
+También puedes hacer que estén disponibles siempre:
+
+```bash
+cat termux/notas-aliases.sh >> ~/.zshrc   # Zsh
+# o: cat termux/notas-aliases.sh >> ~/.bashrc  # Bash
+source ~/.zshrc                            # o source ~/.bashrc
+```
+
+La aplicación se abre en `http://127.0.0.1:5000`.
+
+Comandos útiles:
+
+```bash
+notas-status   # comprobar si está activa
+notas-log      # ver el registro
+notas-stop     # detenerla
+notas-update   # actualizar código, dependencias y reiniciar
+```
+
